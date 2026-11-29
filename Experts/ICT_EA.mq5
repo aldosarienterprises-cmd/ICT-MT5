@@ -1,9 +1,10 @@
 #property copyright "Malibongwe Ndhlovu"
 #property link      "https://github.com/MB-Ndhlovu/ICT-MT5"
-#property version   "1.02"
-#property strict
+#property version   "1.03"
+// v1.03 (P0): compile fixes + demo-only safety layer (ICT_SafetyGuard). Strategy logic unchanged.
 
 #include <Trade/Trade.mqh>
+#include <ICT_SafetyGuard.mqh>
 #include <ICT_MarketStructure.mqh>
 #include <ICT_OrderBlocks.mqh>
 #include <ICT_FairValueGap.mqh>
@@ -12,6 +13,11 @@
 #include <ICT_PDArray.mqh>
 #include <ICT_RiskManager.mqh>
 #include <ICT_SignalGenerator.mqh>
+
+input group "=== SAFETY (P0) ==="
+input bool           InpEnableDemoTrading   = false;     // Allow order sending (DEMO accounts only). false = signal-only
+input bool           InpEmergencyStop       = false;     // Kill switch: close EA positions + block orders
+input long           InpMagic               = 20261129;  // Magic number identifying this EA's trades
 
 input group "=== SYMBOL & TIMEFRAME ==="
 input string         ICT_Symbol            = "XAUUSD";
@@ -44,6 +50,8 @@ CKillZones       g_kz;
 CPDArray         g_pd;
 CRiskManager     g_rm;
 CSignalGenerator g_sig;
+CSafetyGuard     g_guard;
+datetime         g_lastSignalOnlyLogBar=0;
 int              g_tradesToday=0;
 datetime         g_lastTradeDay=0;
 
@@ -66,6 +74,10 @@ void ResetDailyCountersIfNeeded()
 
 int OnInit()
   {
+   // P0 safety gate runs first: non-demo account or wrong symbol => EA refuses to load.
+   if(!g_guard.Init(ICT_Symbol,InpMagic,ICT_MaxDailyLoss,ICT_MaxTrades,InpEnableDemoTrading,InpEmergencyStop))
+      return(INIT_FAILED);
+
    g_struct.Init(ICT_ExecTf,ICT_Symbol,ICT_Lookback,PERIOD_H1);
    g_ob.Init(ICT_Symbol,ICT_ExecTf,&g_struct);
    g_fvg.Init(ICT_Symbol,ICT_ExecTf);
@@ -125,10 +137,26 @@ bool PlaceTrade(const SSignal &sig)
    if(volume<=0.0)
       return false;
 
+   // P0 final gate: demo account + trading enabled + no kill switch + daily cap + trades/day.
+   string blockReason="";
+   if(!g_guard.CanSendOrder(blockReason))
+     {
+      const datetime bar=iTime(ICT_Symbol,ICT_ExecTf,0);
+      if(bar!=g_lastSignalOnlyLogBar)
+        {
+         g_lastSignalOnlyLogBar=bar;
+         Print("[ICT_EA] ORDER BLOCKED (",blockReason,") | would ",EnumToString(sig.direction),
+               " conf=",sig.confidence," vol=",DoubleToString(volume,2),
+               " entry=",DoubleToString(entry,_Digits)," sl=",DoubleToString(sl,_Digits)," tp=",DoubleToString(tp,_Digits));
+        }
+      return false;
+     }
+
    MqlTradeRequest request={};
    MqlTradeResult result={};
    request.action=TRADE_ACTION_DEAL;
    request.symbol=ICT_Symbol;
+   request.magic=(ulong)InpMagic;
    request.volume=volume;
    request.price=entry;
    request.sl=sl;
@@ -173,6 +201,12 @@ void PrintDebugStatus(const SSignal &sig)
 
 void OnTick()
   {
+   // P0: kill switch + daily loss cap are evaluated every tick (throttled to 1/s),
+   // independently of whether a signal exists.
+   g_guard.Update();
+   if(g_guard.IsKillActive() || g_guard.IsDailyHalted())
+      return;
+
    RefreshModules();
 
    const double bid=SymbolInfoDouble(ICT_Symbol,SYMBOL_BID);
@@ -209,6 +243,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
   {
    if(trans.type!=TRADE_TRANSACTION_DEAL_ADD)
       return;
+   g_guard.Update(true);   // P0: refresh daily P&L / trade count from deal history immediately
    if(!HistoryDealSelect(trans.deal))
       return;
    const long entryType=HistoryDealGetInteger(trans.deal,DEAL_ENTRY);
@@ -221,9 +256,4 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
    const bool isBuy=(dealType==DEAL_TYPE_BUY);
    g_rm.RecordTrade(price,price,price,price,volume,profit>0.0,isBuy);
    g_kz.RecordSessionResult(profit>0.0);
-  }
-
-int OnCalculate(const int rates_total,const int prev_calculated,const datetime &time[],const double &open[],const double &high[],const double &low[],const double &close[],const long &tick_volume[],const long &volume[],const double &spread[])
-  {
-   return(rates_total);
   }

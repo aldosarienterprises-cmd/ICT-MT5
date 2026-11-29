@@ -69,7 +69,7 @@ private:
    double PipSize() const
      {
       if(m_rm!=NULL)
-         return m_rm->GetPipSize();
+         return m_rm.GetPipSize();
       if(m_symbol=="")
          return 0.0;
       const double point=SymbolInfoDouble(m_symbol,SYMBOL_POINT);
@@ -81,10 +81,10 @@ private:
       return ((digits==3 || digits==5) ? point*10.0 : point);
      }
 
-   bool BuyRule1() const { return (m_pd!=NULL && m_pd->GetDailyBias()==PD_BULLISH); }
-   bool SellRule1() const { return (m_pd!=NULL && m_pd->GetDailyBias()==PD_BEARISH); }
-   bool BuyRule2(const double price) const { return (m_pd!=NULL && m_pd->IsInDiscountZone(price)); }
-   bool SellRule2(const double price) const { return (m_pd!=NULL && m_pd->IsInPremiumZone(price)); }
+   bool BuyRule1() const { return (m_pd!=NULL && m_pd.GetDailyBias()==PD_BULLISH); }
+   bool SellRule1() const { return (m_pd!=NULL && m_pd.GetDailyBias()==PD_BEARISH); }
+   bool BuyRule2(const double price) const { return (m_pd!=NULL && m_pd.IsInDiscountZone(price)); }
+   bool SellRule2(const double price) const { return (m_pd!=NULL && m_pd.IsInPremiumZone(price)); }
 
    // =====================================================================
    // DESIGN DECISION: Gold gets high-conviction session filter
@@ -95,37 +95,44 @@ private:
      {
       if(m_kz==NULL) return false;
       if(m_isXAUUSD)
-         return m_kz->IsGoldHighConvictionSession(); // weight >= 1.3 for gold
-      return m_kz->IsKillZoneTrue();
+         return m_kz.IsGoldHighConvictionSession(); // weight >= 1.3 for gold
+      return m_kz.IsKillZoneTrue();
      }
 
    bool SellRule3() const
      {
       if(m_kz==NULL) return false;
       if(m_isXAUUSD)
-         return m_kz->IsGoldHighConvictionSession();
-      return m_kz->IsKillZoneTrue();
+         return m_kz.IsGoldHighConvictionSession();
+      return m_kz.IsKillZoneTrue();
      }
 
-   bool BuyRule4() const { return (m_struct!=NULL && m_struct->GetState()==STRUCTURE_BULLISH && (m_struct->GetLastEvent()==EVENT_BULLISH_BOS || m_struct->GetLastEvent()==EVENT_BULLISH_CHOCH)); }
-   bool SellRule4() const { return (m_struct!=NULL && m_struct->GetState()==STRUCTURE_BEARISH && (m_struct->GetLastEvent()==EVENT_BEARISH_BOS || m_struct->GetLastEvent()==EVENT_BEARISH_CHOCH)); }
+   bool BuyRule4() const { return (m_struct!=NULL && m_struct.GetState()==STRUCTURE_BULLISH && (m_struct.GetLastEvent()==EVENT_BULLISH_BOS || m_struct.GetLastEvent()==EVENT_BULLISH_CHOCH)); }
+   bool SellRule4() const { return (m_struct!=NULL && m_struct.GetState()==STRUCTURE_BEARISH && (m_struct.GetLastEvent()==EVENT_BEARISH_BOS || m_struct.GetLastEvent()==EVENT_BEARISH_CHOCH)); }
 
    bool BuyRule5(const double price) const
      {
-      if(m_ob!=NULL && m_ob->IsPriceInBullishOBZone(price)) return true;
-      if(m_fvg!=NULL && m_fvg->IsPriceInBullishFVG(price)) return true;
+      if(m_ob!=NULL && m_ob.IsPriceInBullishOBZone(price)) return true;
+      if(m_fvg!=NULL && m_fvg.IsPriceInBullishFVG(price)) return true;
       return false;
      }
 
    bool SellRule5(const double price) const
      {
-      if(m_ob!=NULL && m_ob->IsPriceInBearishOBZone(price)) return true;
-      if(m_fvg!=NULL && m_fvg->IsPriceInBearishFVG(price)) return true;
+      if(m_ob!=NULL && m_ob.IsPriceInBearishOBZone(price)) return true;
+      if(m_fvg!=NULL && m_fvg.IsPriceInBearishFVG(price)) return true;
       return false;
      }
 
-   bool BuyRule6(const double price) const { return (m_liq!=NULL && m_liq->GetPoolStrength(price,true)>=5); }
-   bool SellRule6(const double price) const { return (m_liq!=NULL && m_liq->GetPoolStrength(price,false)>=5); }
+   bool BuyRule6(const double price) const { return (m_liq!=NULL && m_liq.GetPoolStrength(price,true)>=5); }
+   bool SellRule6(const double price) const { return (m_liq!=NULL && m_liq.GetPoolStrength(price,false)>=5); }
+
+   // P0: RuleScore() was called but never defined. Implemented per the documented
+   // scoring spec below: 10 points per passed rule (max 60).
+   int RuleScore(const bool r1,const bool r2,const bool r3,const bool r4,const bool r5,const bool r6) const
+     {
+      return (r1?10:0)+(r2?10:0)+(r3?10:0)+(r4?10:0)+(r5?10:0)+(r6?10:0);
+     }
 
    int ClampConfidence(const int value) const
      {
@@ -147,23 +154,23 @@ private:
      {
       int score=0;
       if(m_fvg!=NULL)
-         score+=(bullish ? m_fvg->GetFVGConfidence(FVG_BULL) : m_fvg->GetFVGConfidence(FVG_BEAR))/5;
+         score+=(bullish ? m_fvg.GetFVGConfidence(FVG_BULL) : m_fvg.GetFVGConfidence(FVG_BEAR))/5;
 
       // Kill zone: use WEIGHTED probability for gold (accounts for session conviction)
       if(m_kz!=NULL)
         {
-         const double weightedProb=m_kz->GetWeightedSessionProbability();
+         const double weightedProb=m_kz.GetWeightedSessionProbability();
          score+=(int)(weightedProb*10.0); // 0-9 points based on weighted probability
         }
 
       if(m_liq!=NULL)
-         score+=MathMin(10,m_liq->GetPoolStrength(price,bullish));
+         score+=MathMin(10,m_liq.GetPoolStrength(price,bullish));
 
       if(m_ob!=NULL)
         {
          SOrderBlock ob;
-         if(bullish && m_ob->GetNearestBullishOB(price,ob)) score+=(int)(ob.efficiency*10.0);
-         if(!bullish && m_ob->GetNearestBearishOB(price,ob)) score+=(int)(ob.efficiency*10.0);
+         if(bullish && m_ob.GetNearestBullishOB(price,ob)) score+=(int)(ob.efficiency*10.0);
+         if(!bullish && m_ob.GetNearestBearishOB(price,ob)) score+=(int)(ob.efficiency*10.0);
         }
 
       return score;
@@ -176,15 +183,15 @@ private:
    // =====================================================================
    double ATRStopBuffer() const
      {
-      if(m_rm==NULL || m_rm->GetATRValue()<=0.0)
+      if(m_rm==NULL || m_rm.GetATRValue()<=0.0)
          return SymbolInfoDouble(m_symbol,SYMBOL_POINT)*20.0; // fallback
 
       if(m_isXAUUSD)
         {
          // 0.5x ATR minimum buffer for gold (matches risk manager ATR multiplier)
-         const double minBuffer=m_rm->GetATRValue()*0.5;
+         const double minBuffer=m_rm.GetATRValue()*0.5;
          // Enforce minimum of 30 pips buffer
-         return MathMax(minBuffer,m_rm->GetPipSize()*30.0);
+         return MathMax(minBuffer,m_rm.GetPipSize()*30.0);
         }
       return SymbolInfoDouble(m_symbol,SYMBOL_POINT)*20.0;
      }
@@ -249,7 +256,7 @@ public:
       // =================================================================
       // Risk manager gate — must pass before anything else
       // =================================================================
-      if(m_rm==NULL || !m_rm->CanOpenTrade())
+      if(m_rm==NULL || !m_rm.CanOpenTrade())
         {
          sig.reason="Risk manager blocked trading";
          return sig;
@@ -269,7 +276,7 @@ public:
            }
          if(m_isXAUUSD)
            {
-            if(!m_kz->IsGoldHighConvictionSession())
+            if(!m_kz.IsGoldHighConvictionSession())
               {
                sig.reason="Outside gold high-conviction session (NZ Close/London AM)";
                return sig;
@@ -277,7 +284,7 @@ public:
            }
          else
            {
-            if(!m_kz->IsKillZoneTrue())
+            if(!m_kz.IsKillZoneTrue())
               {
                sig.reason="Outside kill zone";
                return sig;
@@ -286,12 +293,12 @@ public:
          sig.kzConfirmed=true;
         }
       else
-         sig.kzConfirmed=(m_kz!=NULL && m_kz->IsKillZoneTrue());
+         sig.kzConfirmed=(m_kz!=NULL && m_kz.IsKillZoneTrue());
 
       // =================================================================
       // Daily bias gate — must have direction
       // =================================================================
-      if(m_pd==NULL || m_pd->GetDailyBias()==PD_NEUTRAL)
+      if(m_pd==NULL || m_pd.GetDailyBias()==PD_NEUTRAL)
         {
          sig.reason="No daily bias";
          return sig;
@@ -329,7 +336,7 @@ public:
          sig.direction=SIGNAL_BUY;
          sig.entryPrice=ask;
          sig.obConfirmed=true;
-         sig.fvgConfirmed=(m_fvg!=NULL && m_fvg->IsPriceInBullishFVG(mid));
+         sig.fvgConfirmed=(m_fvg!=NULL && m_fvg.IsPriceInBullishFVG(mid));
          sig.liqConfirmed=true;
          sig.bosConfirmed=true;
          sig.pdBiasConfirmed=true;
@@ -338,12 +345,12 @@ public:
          // ATR-ADAPTIVE STOP LOSS — key fix from stress test
          // Use CRiskManager's precomputed ATR stops instead of swing-low buffer
          // =================================================================
-         sig.stopLoss=m_rm->CalcATRStopLoss(sig.entryPrice,true); // true = buy
-         sig.takeProfit=m_rm->CalcARRTakeProfit(sig.entryPrice,true); // true = buy, RR=3.0
+         sig.stopLoss=m_rm.CalcATRStopLoss(sig.entryPrice,true); // true = buy
+         sig.takeProfit=m_rm.CalcARRTakeProfit(sig.entryPrice,true); // true = buy, RR=3.0
 
          sig.confidence=ClampConfidence(RuleScore(buyR1,buyR2,buyR3,buyR4,buyR5,buyR6)+BoostScore(true,mid));
-         sig.rrRatio=m_rm->GetRRRatio();
-         sig.reason="BUY: discount+kill zone+structure+OB/FVG+liq | ATR_SL:"+IntegerToString(m_rm->GetStopLossPips())+"pips | ATR_TP:"+IntegerToString(m_rm->GetTakeProfitPips())+"pips";
+         sig.rrRatio=m_rm.GetRRRatio();
+         sig.reason="BUY: discount+kill zone+structure+OB/FVG+liq | ATR_SL:"+IntegerToString(m_rm.GetStopLossPips())+"pips | ATR_TP:"+IntegerToString(m_rm.GetTakeProfitPips())+"pips";
          return sig;
         }
 
@@ -355,16 +362,16 @@ public:
          sig.direction=SIGNAL_SELL;
          sig.entryPrice=bid;
          sig.obConfirmed=true;
-         sig.fvgConfirmed=(m_fvg!=NULL && m_fvg->IsPriceInBearishFVG(mid));
+         sig.fvgConfirmed=(m_fvg!=NULL && m_fvg.IsPriceInBearishFVG(mid));
          sig.liqConfirmed=true;
          sig.bosConfirmed=true;
          sig.pdBiasConfirmed=true;
 
-         sig.stopLoss=m_rm->CalcATRStopLoss(sig.entryPrice,false); // false = sell
-         sig.takeProfit=m_rm->CalcARRTakeProfit(sig.entryPrice,false); // false = sell
+         sig.stopLoss=m_rm.CalcATRStopLoss(sig.entryPrice,false); // false = sell
+         sig.takeProfit=m_rm.CalcARRTakeProfit(sig.entryPrice,false); // false = sell
          sig.confidence=ClampConfidence(RuleScore(sellR1,sellR2,sellR3,sellR4,sellR5,sellR6)+BoostScore(false,mid));
-         sig.rrRatio=m_rm->GetRRRatio();
-         sig.reason="SELL: premium+kill zone+structure+OB/FVG+liq | ATR_SL:"+IntegerToString(m_rm->GetStopLossPips())+"pips | ATR_TP:"+IntegerToString(m_rm->GetTakeProfitPips())+"pips";
+         sig.rrRatio=m_rm.GetRRRatio();
+         sig.reason="SELL: premium+kill zone+structure+OB/FVG+liq | ATR_SL:"+IntegerToString(m_rm.GetStopLossPips())+"pips | ATR_TP:"+IntegerToString(m_rm.GetTakeProfitPips())+"pips";
          return sig;
         }
 
@@ -387,7 +394,7 @@ public:
    string GetSignalReasonSummary(const bool buyDirection) const
      {
       if(m_kz==NULL) return "KZ:N/A";
-      return "KZ:"+m_kz->GetSessionName()+"|prob:"+DoubleToString(m_kz->GetWeightedSessionProbability(),2);
+      return "KZ:"+m_kz.GetSessionName()+"|prob:"+DoubleToString(m_kz.GetWeightedSessionProbability(),2);
      }
   };
 

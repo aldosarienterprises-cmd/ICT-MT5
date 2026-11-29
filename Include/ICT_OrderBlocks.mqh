@@ -178,45 +178,44 @@ private:
       const double ask=SymbolInfoDouble(m_symbol,SYMBOL_ASK);
       const double price=(bid+ask)*0.5;
 
+      // P0: MQL5 forbids local reference variables; index the array directly (logic unchanged).
       for(int i=0;i<ArraySize(m_obBulls);i++)
         {
-         SOrderBlock &ob=m_obBulls[i];
-         if(ob.state==OB_BROKEN) continue;
-         if(price>=ob.lower && price<=ob.upper)
+         if(m_obBulls[i].state==OB_BROKEN) continue;
+         if(price>=m_obBulls[i].lower && price<=m_obBulls[i].upper)
            {
-            ob.state=OB_ACTIVE;
-            ob.mitigationTouches++;
-            if(price<=ob.lower+(_Point*10.0)) ob.mitigated=true;
+            m_obBulls[i].state=OB_ACTIVE;
+            m_obBulls[i].mitigationTouches++;
+            if(price<=m_obBulls[i].lower+(_Point*10.0)) m_obBulls[i].mitigated=true;
            }
-         else if(price<ob.lower)
+         else if(price<m_obBulls[i].lower)
            {
-            ob.state=OB_WEAKENING;
-            if(price<ob.lower-(_Point*20.0)) ob.state=OB_BROKEN;
+            m_obBulls[i].state=OB_WEAKENING;
+            if(price<m_obBulls[i].lower-(_Point*20.0)) m_obBulls[i].state=OB_BROKEN;
            }
-         else if(price>ob.upper)
+         else if(price>m_obBulls[i].upper)
            {
-            ob.state=OB_BROKEN;
+            m_obBulls[i].state=OB_BROKEN;
            }
         }
 
       for(int i=0;i<ArraySize(m_obBears);i++)
         {
-         SOrderBlock &ob=m_obBears[i];
-         if(ob.state==OB_BROKEN) continue;
-         if(price>=ob.lower && price<=ob.upper)
+         if(m_obBears[i].state==OB_BROKEN) continue;
+         if(price>=m_obBears[i].lower && price<=m_obBears[i].upper)
            {
-            ob.state=OB_ACTIVE;
-            ob.mitigationTouches++;
-            if(price>=ob.upper-(_Point*10.0)) ob.mitigated=true;
+            m_obBears[i].state=OB_ACTIVE;
+            m_obBears[i].mitigationTouches++;
+            if(price>=m_obBears[i].upper-(_Point*10.0)) m_obBears[i].mitigated=true;
            }
-         else if(price>ob.upper)
+         else if(price>m_obBears[i].upper)
            {
-            ob.state=OB_WEAKENING;
-            if(price>ob.upper+(_Point*20.0)) ob.state=OB_BROKEN;
+            m_obBears[i].state=OB_WEAKENING;
+            if(price>m_obBears[i].upper+(_Point*20.0)) m_obBears[i].state=OB_BROKEN;
            }
-         else if(price<ob.lower)
+         else if(price<m_obBears[i].lower)
            {
-            ob.state=OB_BROKEN;
+            m_obBears[i].state=OB_BROKEN;
            }
         }
      }
@@ -254,8 +253,8 @@ public:
          const int limit=MathMin(bars-4,m_lookback);
          for(int i=2;i<=limit;i++)
            {
-            const bool bullishBreak=(iClose(m_symbol,m_timeframe,i-1)>iHigh(m_symbol,m_timeframe,i)+_Point*2.0 || (m_struct!=NULL && (m_struct->GetLastEvent()==EVENT_BULLISH_BOS || m_struct->GetLastEvent()==EVENT_BULLISH_CHOCH)));
-            const bool bearishBreak=(iClose(m_symbol,m_timeframe,i-1)<iLow(m_symbol,m_timeframe,i)-_Point*2.0 || (m_struct!=NULL && (m_struct->GetLastEvent()==EVENT_BEARISH_BOS || m_struct->GetLastEvent()==EVENT_BEARISH_CHOCH)));
+            const bool bullishBreak=(iClose(m_symbol,m_timeframe,i-1)>iHigh(m_symbol,m_timeframe,i)+_Point*2.0 || (m_struct!=NULL && (m_struct.GetLastEvent()==EVENT_BULLISH_BOS || m_struct.GetLastEvent()==EVENT_BULLISH_CHOCH)));
+            const bool bearishBreak=(iClose(m_symbol,m_timeframe,i-1)<iLow(m_symbol,m_timeframe,i)-_Point*2.0 || (m_struct!=NULL && (m_struct.GetLastEvent()==EVENT_BEARISH_BOS || m_struct.GetLastEvent()==EVENT_BEARISH_CHOCH)));
             if(bullishBreak) CreateOB(i,true);
             if(bearishBreak) CreateOB(i,false);
            }
@@ -269,14 +268,13 @@ public:
       bool found=false;
       for(int i=0;i<ArraySize(m_obBulls);i++)
         {
-         const SOrderBlock &candidate=m_obBulls[i];
-         if(candidate.state==OB_BROKEN) continue;
-         if(price<candidate.lower) continue;
-         const double dist=MathAbs(price-candidate.lower);
+         if(m_obBulls[i].state==OB_BROKEN) continue;
+         if(price<m_obBulls[i].lower) continue;
+         const double dist=MathAbs(price-m_obBulls[i].lower);
          if(dist<bestDist)
            {
             bestDist=dist;
-            ob=candidate;
+            ob=m_obBulls[i];
             found=true;
            }
         }
@@ -289,14 +287,13 @@ public:
       bool found=false;
       for(int i=0;i<ArraySize(m_obBears);i++)
         {
-         const SOrderBlock &candidate=m_obBears[i];
-         if(candidate.state==OB_BROKEN) continue;
-         if(price>candidate.upper) continue;
-         const double dist=MathAbs(candidate.upper-price);
+         if(m_obBears[i].state==OB_BROKEN) continue;
+         if(price>m_obBears[i].upper) continue;
+         const double dist=MathAbs(m_obBears[i].upper-price);
          if(dist<bestDist)
            {
             bestDist=dist;
-            ob=candidate;
+            ob=m_obBears[i];
             found=true;
            }
         }

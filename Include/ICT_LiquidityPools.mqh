@@ -149,24 +149,24 @@ private:
       const double closePrice=iClose(m_symbol,m_timeframe,1);
       for(int i=0;i<ArraySize(m_pools);i++)
         {
-         SLiquidityPool &pool=m_pools[i];
-         if(pool.isSwept)
+         // P0: MQL5 forbids local reference variables; index the array directly (logic unchanged).
+         if(m_pools[i].isSwept)
            {
-            if(MathAbs(closePrice-pool.price)<=_Point*m_tolerancePoints)
-               pool.mitigated=true;
+            if(MathAbs(closePrice-m_pools[i].price)<=_Point*m_tolerancePoints)
+               m_pools[i].mitigated=true;
             continue;
            }
 
-         const ENUM_SWEEP_STATE sweep=DetectSweepForPool(pool,bid,closePrice);
+         const ENUM_SWEEP_STATE sweep=DetectSweepForPool(m_pools[i],bid,closePrice);
          if(sweep==SWEEP_CONFIRMED)
            {
-            pool.state=SWEEP_CONFIRMED;
-            pool.isSwept=true;
-            pool.sweepVolume=iVolume(m_symbol,m_timeframe,1);
+            m_pools[i].state=SWEEP_CONFIRMED;
+            m_pools[i].isSwept=true;
+            m_pools[i].sweepVolume=(double)iVolume(m_symbol,m_timeframe,1);
            }
          else if(sweep==SWEEP_DETECTED)
            {
-            pool.state=SWEEP_DETECTED;
+            m_pools[i].state=SWEEP_DETECTED;
            }
         }
      }
@@ -224,15 +224,14 @@ public:
       bool found=false;
       for(int i=0;i<ArraySize(m_pools);i++)
         {
-         const SLiquidityPool &candidate=m_pools[i];
-         if(candidate.isSwept) continue;
-         if(candidate.type!=LIQ_BSL && candidate.type!=LIQ_EQH) continue;
-         if(candidate.price<price) continue;
-         const double dist=candidate.price-price;
+         if(m_pools[i].isSwept) continue;
+         if(m_pools[i].type!=LIQ_BSL && m_pools[i].type!=LIQ_EQH) continue;
+         if(m_pools[i].price<price) continue;
+         const double dist=m_pools[i].price-price;
          if(dist<bestDist)
            {
             bestDist=dist;
-            pool=candidate;
+            pool=m_pools[i];
             found=true;
            }
         }
@@ -245,15 +244,14 @@ public:
       bool found=false;
       for(int i=0;i<ArraySize(m_pools);i++)
         {
-         const SLiquidityPool &candidate=m_pools[i];
-         if(candidate.isSwept) continue;
-         if(candidate.type!=LIQ_SSL && candidate.type!=LIQ_EQL) continue;
-         if(candidate.price>price) continue;
-         const double dist=price-candidate.price;
+         if(m_pools[i].isSwept) continue;
+         if(m_pools[i].type!=LIQ_SSL && m_pools[i].type!=LIQ_EQL) continue;
+         if(m_pools[i].price>price) continue;
+         const double dist=price-m_pools[i].price;
          if(dist<bestDist)
            {
             bestDist=dist;
-            pool=candidate;
+            pool=m_pools[i];
             found=true;
            }
         }

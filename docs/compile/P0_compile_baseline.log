@@ -1,0 +1,125 @@
+
+
+MQL5/Experts/ICT_EA.mq5 : information: compiling 'ICT_EA.mq5'
+MQL5\Include\Trade\Trade.mqh : information: including 'Trade.mqh'
+MQL5\Include\Object.mqh : information: including 'Object.mqh'
+MQL5\Include\StdLibErr.mqh : information: including 'StdLibErr.mqh'
+MQL5\Include\Trade\OrderInfo.mqh : information: including 'OrderInfo.mqh'
+MQL5\Include\Trade\HistoryOrderInfo.mqh : information: including 'HistoryOrderInfo.mqh'
+MQL5\Include\Trade\PositionInfo.mqh : information: including 'PositionInfo.mqh'
+MQL5\Include\Trade\DealInfo.mqh : information: including 'DealInfo.mqh'
+MQL5\Include\ICT_MarketStructure.mqh : information: including 'ICT_MarketStructure.mqh'
+MQL5\Include\ICT_OrderBlocks.mqh : information: including 'ICT_OrderBlocks.mqh'
+MQL5\Include\ICT_FairValueGap.mqh : information: including 'ICT_FairValueGap.mqh'
+MQL5\Include\ICT_LiquidityPools.mqh : information: including 'ICT_LiquidityPools.mqh'
+MQL5\Include\ICT_KillZones.mqh : information: including 'ICT_KillZones.mqh'
+MQL5\Include\ICT_KillZones.mqh(171,50) : error 112: closing quote '"' expected
+MQL5\Include\ICT_KillZones.mqh(206,119) : error 112: closing quote '"' expected
+MQL5\Include\ICT_KillZones.mqh(316,56) : error 112: closing quote '"' expected
+MQL5\Include\ICT_KillZones.mqh(317,57) : error 112: closing quote '"' expected
+MQL5\Include\ICT_KillZones.mqh(318,62) : error 112: closing quote '"' expected
+MQL5\Include\ICT_KillZones.mqh(319,58) : error 112: closing quote '"' expected
+MQL5\Include\ICT_KillZones.mqh(320,54) : error 112: closing quote '"' expected
+MQL5\Include\ICT_PDArray.mqh : information: including 'ICT_PDArray.mqh'
+MQL5\Include\ICT_RiskManager.mqh : information: including 'ICT_RiskManager.mqh'
+MQL5\Include\ICT_RiskManager.mqh(70,40) : error 112: closing quote '"' expected
+MQL5\Include\ICT_RiskManager.mqh(72,176) : error 112: closing quote '"' expected
+MQL5\Include\ICT_RiskManager.mqh(87,40) : error 112: closing quote '"' expected
+MQL5\Include\ICT_RiskManager.mqh(89,176) : error 112: closing quote '"' expected
+MQL5\Include\ICT_RiskManager.mqh(98,116) : error 112: closing quote '"' expected
+MQL5\Include\ICT_RiskManager.mqh(158,93) : error 112: closing quote '"' expected
+MQL5\Include\ICT_RiskManager.mqh(164,45) : error 112: closing quote '"' expected
+MQL5\Include\ICT_RiskManager.mqh(166,50) : error 112: closing quote '"' expected
+MQL5\Include\ICT_RiskManager.mqh(168,85) : error 112: closing quote '"' expected
+MQL5\Include\ICT_RiskManager.mqh(176,42) : error 112: closing quote '"' expected
+MQL5\Include\ICT_RiskManager.mqh(202,24) : error 112: closing quote '"' expected
+MQL5\Include\ICT_SignalGenerator.mqh : information: including 'ICT_SignalGenerator.mqh'
+MQL5/Experts/ICT_EA.mq5(226,5) : warning 70: 'OnCalculate' function declared with wrong type or/and parameters
+MQL5\Include\ICT_OrderBlocks.mqh(183,22) : error 229: '&' - reference cannot used
+MQL5\Include\ICT_OrderBlocks.mqh(204,22) : error 229: '&' - reference cannot used
+MQL5\Include\ICT_OrderBlocks.mqh(257,144) : error 223: '>' - operand expected
+MQL5\Include\ICT_OrderBlocks.mqh(257,145) : error 256: 'GetLastEvent' - undeclared identifier
+MQL5\Include\ICT_OrderBlocks.mqh(257,158) : error 157: ')' - expression expected
+MQL5\Include\ICT_OrderBlocks.mqh(257,145) : error 237: 'GetLastEvent' - object pointer expected
+MQL5\Include\ICT_OrderBlocks.mqh(257,161) : error 237: 'EVENT_BULLISH_BOS' - object pointer expected
+MQL5\Include\ICT_OrderBlocks.mqh(257,191) : error 223: '>' - operand expected
+MQL5\Include\ICT_OrderBlocks.mqh(257,192) : error 256: 'GetLastEvent' - undeclared identifier
+MQL5\Include\ICT_OrderBlocks.mqh(257,205) : error 157: ')' - expression expected
+MQL5\Include\ICT_OrderBlocks.mqh(257,192) : error 237: 'GetLastEvent' - object pointer expected
+MQL5\Include\ICT_OrderBlocks.mqh(257,208) : error 237: 'EVENT_BULLISH_CHOCH' - object pointer expected
+MQL5\Include\ICT_OrderBlocks.mqh(258,143) : error 223: '>' - operand expected
+MQL5\Include\ICT_OrderBlocks.mqh(258,144) : error 256: 'GetLastEvent' - undeclared identifier
+MQL5\Include\ICT_OrderBlocks.mqh(258,157) : error 157: ')' - expression expected
+MQL5\Include\ICT_OrderBlocks.mqh(258,144) : error 237: 'GetLastEvent' - object pointer expected
+MQL5\Include\ICT_OrderBlocks.mqh(258,160) : error 237: 'EVENT_BEARISH_BOS' - object pointer expected
+MQL5\Include\ICT_OrderBlocks.mqh(258,190) : error 223: '>' - operand expected
+MQL5\Include\ICT_OrderBlocks.mqh(258,191) : error 256: 'GetLastEvent' - undeclared identifier
+MQL5\Include\ICT_OrderBlocks.mqh(258,204) : error 157: ')' - expression expected
+MQL5\Include\ICT_OrderBlocks.mqh(258,191) : error 237: 'GetLastEvent' - object pointer expected
+MQL5\Include\ICT_OrderBlocks.mqh(258,207) : error 237: 'EVENT_BEARISH_CHOCH' - object pointer expected
+MQL5\Include\ICT_OrderBlocks.mqh(272,28) : error 229: '&' - reference cannot used
+MQL5\Include\ICT_OrderBlocks.mqh(292,28) : error 229: '&' - reference cannot used
+MQL5\Include\ICT_FairValueGap.mqh(154,24) : error 229: '&' - reference cannot used
+MQL5\Include\ICT_FairValueGap.mqh(234,30) : error 229: '&' - reference cannot used
+MQL5\Include\ICT_FairValueGap.mqh(256,30) : error 229: '&' - reference cannot used
+MQL5\Include\ICT_LiquidityPools.mqh(152,25) : error 229: '&' - reference cannot used
+MQL5\Include\ICT_LiquidityPools.mqh(165,29) : warning 43: possible loss of data due to type conversion from 'long' to 'double'
+MQL5\Include\ICT_LiquidityPools.mqh(227,31) : error 229: '&' - reference cannot used
+MQL5\Include\ICT_LiquidityPools.mqh(248,31) : error 229: '&' - reference cannot used
+MQL5\Include\ICT_KillZones.mqh(172,6) : error 149: '}' - unexpected token
+MQL5\Include\ICT_KillZones.mqh(172,6) : error 149: '}' - unexpected token
+MQL5\Include\ICT_KillZones.mqh(176,19) : error 149: 'dt' - unexpected token
+MQL5\Include\ICT_KillZones.mqh(176,19) : error 256: 'dt' - undeclared identifier
+MQL5\Include\ICT_KillZones.mqh(176,21) : error 149: ';' - unexpected token
+MQL5\Include\ICT_KillZones.mqh(175,6) : error 152: '{' - some operator expected
+MQL5\Include\ICT_KillZones.mqh(177,33) : error 149: ',' - unexpected token
+MQL5\Include\ICT_KillZones.mqh(177,20) : error 152: 'TimeCurrent' - some operator expected
+MQL5\Include\ICT_KillZones.mqh(177,36) : error 149: ')' - unexpected token
+MQL5\Include\ICT_KillZones.mqh(193,53) : error 256: 'dt' - undeclared identifier
+MQL5\Include\ICT_KillZones.mqh(207,7) : error 154: 'if' - semicolon expected
+MQL5\Include\ICT_KillZones.mqh(206,69) : error 149: '%04d.%02d.%02d 00:00:00\",dt.ye…' - unexpected token
+MQL5\Include\ICT_KillZones.mqh(209,28) : error 256: 'todayKey' - undeclared identifier
+MQL5\Include\ICT_KillZones.mqh(209,36) : error 149: ';' - unexpected token
+MQL5\Include\ICT_KillZones.mqh(208,9) : error 152: '{' - some operator expected
+MQL5\Include\ICT_KillZones.mqh(210,10) : error 149: 'm_tradeTakenInSession' - unexpected token
+MQL5\Include\ICT_KillZones.mqh(214,36) : error 154: 'return' - semicolon expected
+MQL5\Include\ICT_KillZones.mqh(214,34) : error 157: '{' - expression expected
+MQL5\Include\ICT_KillZones.mqh(214,34) : error 152: '{' - some operator expected
+MQL5\Include\ICT_KillZones.mqh(214,36) : error 154: 'return' - semicolon expected
+MQL5\Include\ICT_KillZones.mqh(214,36) : error 167: 'return' - 'void' function returns a value
+MQL5\Include\ICT_KillZones.mqh(183,44) : error 152: '++' - some operator expected
+MQL5\Include\ICT_KillZones.mqh(183,43) : warning 95: expression has no effect
+MQL5\Include\ICT_KillZones.mqh(206,69) : error 149: '%04d.%02d.%02d 00:00:00\",dt.ye…' - unexpected token
+MQL5\Include\ICT_KillZones.mqh(206,69) : error 239: '%04d.%02d.%02d 00:00:00\",dt.ye…' - syntax error
+MQL5\Include\ICT_KillZones.mqh(209,28) : error 256: 'todayKey' - undeclared identifier
+MQL5\Include\ICT_KillZones.mqh(209,36) : error 149: ';' - unexpected token
+MQL5\Include\ICT_KillZones.mqh(208,9) : error 152: '{' - some operator expected
+MQL5\Include\ICT_KillZones.mqh(210,10) : error 149: 'm_tradeTakenInSession' - unexpected token
+MQL5\Include\ICT_KillZones.mqh(214,34) : error 149: '{' - unexpected token
+MQL5\Include\ICT_KillZones.mqh(214,36) : error 154: 'return' - semicolon expected
+MQL5\Include\ICT_KillZones.mqh(214,36) : error 167: 'return' - 'void' function returns a value
+MQL5\Include\ICT_KillZones.mqh(214,74) : error 141: '}' - '{' beginning bracket expected
+MQL5\Include\ICT_KillZones.mqh(284,26) : error 256: 'TimeMinute' - undeclared identifier
+MQL5\Include\ICT_KillZones.mqh(284,37) : error 152: 'CurrentShiftedTime' - some operator expected
+MQL5\Include\ICT_KillZones.mqh(317,10) : error 154: 'case' - semicolon expected
+MQL5\Include\ICT_KillZones.mqh(318,10) : error 154: 'case' - semicolon expected
+MQL5\Include\ICT_KillZones.mqh(319,10) : error 154: 'case' - semicolon expected
+MQL5\Include\ICT_KillZones.mqh(320,10) : error 154: 'default' - semicolon expected
+MQL5\Include\ICT_KillZones.mqh(321,9) : error 154: '}' - semicolon expected
+MQL5\Include\ICT_KillZones.mqh(321,9) : error 154: '}' - semicolon expected
+MQL5\Include\ICT_RiskManager.mqh(71,10) : error 154: 'return' - semicolon expected
+MQL5\Include\ICT_RiskManager.mqh(70,30) : error 149: 'XAU\")>=0)' - unexpected token
+MQL5\Include\ICT_RiskManager.mqh(71,40) : error 149: ';' - unexpected token
+MQL5\Include\ICT_RiskManager.mqh(70,9) : error 145: '(' - unbalanced left parenthesis
+MQL5\Include\ICT_RiskManager.mqh(71,40) : warning 69: empty controlled statement found
+MQL5\Include\ICT_RiskManager.mqh(73,10) : error 154: 'return' - semicolon expected
+MQL5\Include\ICT_RiskManager.mqh(72,30) : error 149: 'NAS\")>=0 || StringFind(symbol,…' - unexpected token
+MQL5\Include\ICT_RiskManager.mqh(73,35) : error 149: ';' - unexpected token
+MQL5\Include\ICT_RiskManager.mqh(72,9) : error 145: '(' - unbalanced left parenthesis
+MQL5\Include\ICT_RiskManager.mqh(73,35) : warning 69: empty controlled statement found
+MQL5\Include\ICT_RiskManager.mqh(88,10) : error 154: 'return' - semicolon expected
+MQL5\Include\ICT_RiskManager.mqh(87,30) : error 149: 'XAU\")>=0)' - unexpected token
+MQL5\Include\ICT_RiskManager.mqh(96,19) : error 149: 'dt' - unexpected token
+MQL5\Include\ICT_RiskManager.mqh(96,19) : error 256: 'dt' - undeclared identifier
+MQL5\Include\ICT_RiskManager.mqh : information: info    built-in: bool TimeToStruct(datetime,MqlDateTime&)
+Result: 105 errors, 5 warnings

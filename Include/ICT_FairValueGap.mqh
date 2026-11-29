@@ -149,41 +149,41 @@ private:
 
    void UpdateArray(SFairValueGap &arr[],const double price)
      {
+      // P0: MQL5 forbids local reference variables; index the array directly (logic unchanged).
       for(int i=0;i<ArraySize(arr);i++)
         {
-         SFairValueGap &fvg=arr[i];
-         if(fvg.state==FVG_FILLED || fvg.state==FVG_MITIGATED)
+         if(arr[i].state==FVG_FILLED || arr[i].state==FVG_MITIGATED)
             continue;
 
-         if(price>fvg.upper)
+         if(price>arr[i].upper)
            {
-            fvg.widened=true;
-            fvg.state=FVG_WIDENING;
+            arr[i].widened=true;
+            arr[i].state=FVG_WIDENING;
            }
 
-         const double span=MathAbs(fvg.upper-fvg.lower);
+         const double span=MathAbs(arr[i].upper-arr[i].lower);
          if(span<=0.0)
             continue;
 
-         if(price>=fvg.lower && price<=fvg.upper)
+         if(price>=arr[i].lower && price<=arr[i].upper)
            {
-            if(fvg.type==FVG_BULL)
+            if(arr[i].type==FVG_BULL)
               {
-               const double filled=fvg.upper-price;
-               fvg.fillRatio=MathMax(fvg.fillRatio,MathMax(0.0,MathMin(1.0,filled/span)));
+               const double filled=arr[i].upper-price;
+               arr[i].fillRatio=MathMax(arr[i].fillRatio,MathMax(0.0,MathMin(1.0,filled/span)));
               }
             else
               {
-               const double filled=price-fvg.lower;
-               fvg.fillRatio=MathMax(fvg.fillRatio,MathMax(0.0,MathMin(1.0,filled/span)));
+               const double filled=price-arr[i].lower;
+               arr[i].fillRatio=MathMax(arr[i].fillRatio,MathMax(0.0,MathMin(1.0,filled/span)));
               }
-            fvg.state=(fvg.fillRatio>=0.999 ? FVG_FILLED : FVG_PARTIAL);
+            arr[i].state=(arr[i].fillRatio>=0.999 ? FVG_FILLED : FVG_PARTIAL);
            }
-         else if((fvg.type==FVG_BULL && price<=fvg.lower) || (fvg.type==FVG_BEAR && price>=fvg.upper))
+         else if((arr[i].type==FVG_BULL && price<=arr[i].lower) || (arr[i].type==FVG_BEAR && price>=arr[i].upper))
            {
-            fvg.fillRatio=1.0;
-            fvg.state=FVG_MITIGATED;
-            fvg.mitigated=true;
+            arr[i].fillRatio=1.0;
+            arr[i].state=FVG_MITIGATED;
+            arr[i].mitigated=true;
            }
         }
      }
@@ -231,16 +231,15 @@ public:
       bool found=false;
       for(int i=0;i<ArraySize(m_bullFVGs);i++)
         {
-         const SFairValueGap &candidate=m_bullFVGs[i];
-         if(candidate.state==FVG_FILLED || candidate.state==FVG_MITIGATED)
+         if(m_bullFVGs[i].state==FVG_FILLED || m_bullFVGs[i].state==FVG_MITIGATED)
             continue;
-         if(candidate.upper>=price)
+         if(m_bullFVGs[i].upper>=price)
             continue;
-         const double dist=price-candidate.upper;
+         const double dist=price-m_bullFVGs[i].upper;
          if(dist<bestDist)
            {
             bestDist=dist;
-            fvg=candidate;
+            fvg=m_bullFVGs[i];
             found=true;
            }
         }
@@ -253,16 +252,15 @@ public:
       bool found=false;
       for(int i=0;i<ArraySize(m_bearFVGs);i++)
         {
-         const SFairValueGap &candidate=m_bearFVGs[i];
-         if(candidate.state==FVG_FILLED || candidate.state==FVG_MITIGATED)
+         if(m_bearFVGs[i].state==FVG_FILLED || m_bearFVGs[i].state==FVG_MITIGATED)
             continue;
-         if(candidate.lower<=price)
+         if(m_bearFVGs[i].lower<=price)
             continue;
-         const double dist=candidate.lower-price;
+         const double dist=m_bearFVGs[i].lower-price;
          if(dist<bestDist)
            {
             bestDist=dist;
-            fvg=candidate;
+            fvg=m_bearFVGs[i];
             found=true;
            }
         }

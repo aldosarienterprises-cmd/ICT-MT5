@@ -1,5 +1,28 @@
 # Changelog — ICT-MT5
 
+## [v1.03] — 2026-11-29
+### P0 — Compilation fixes + demo-only safety layer (strategy logic unchanged)
+
+**Compilation** (MetaEditor build via Wine; logs in `docs/compile/`): baseline 105 errors / 5 warnings → 0 errors / 0 warnings.
+- `ICT_RiskManager.mqh`, `ICT_KillZones.mqh`: removed stray backslash-escaped quotes (`\"` → `"`).
+- `ICT_OrderBlocks.mqh`, `ICT_SignalGenerator.mqh`: pointer member access `->` → `.` (MQL5 syntax).
+- `ICT_OrderBlocks.mqh`, `ICT_FairValueGap.mqh`, `ICT_LiquidityPools.mqh`: local reference variables (not allowed in MQL5) replaced by direct array indexing. Logic unchanged.
+- `ICT_KillZones.mqh`: MQL4 `TimeMinute()` → `MqlDateTime`.
+- `ICT_SignalGenerator.mqh`: added missing `RuleScore()` (10 points per passed rule, as documented).
+- `ICT_LiquidityPools.mqh`: explicit `(double)` cast on `iVolume` (warning 43).
+- `ICT_EA.mq5`: removed stray indicator `OnCalculate()` and MQL4 `#property strict`.
+
+**Safety** (new `Include/ICT_SafetyGuard.mqh`):
+- Demo-only: `OnInit` fails on REAL/CONTEST accounts; every order re-checks account mode. Strategy Tester allowed.
+- `InpEnableDemoTrading=false` by default → signal-only mode; blocked orders are logged once per bar.
+- Emergency kill switch: `InpEmergencyStop` input or terminal global variable `ICT_EA_KILL` > 0 → closes this EA's positions, blocks orders.
+- Magic number (`InpMagic`) on all orders.
+- Daily loss cap from broker deal history (profit+commission+swap+fee) + floating P&L vs start-of-day balance; breach closes EA positions and halts until next server day; halt persists across restarts.
+- Trades/day counted from deal history (survives restarts).
+- Symbol must exist on the server and match the chart symbol; contract spec printed at init.
+
+**Not changed (pending P1/P2 approval):** position sizing, SL/TP, entry logic, sessions.
+
 ## [v1.02] — 2026-05-23
 ### Stress Test Optimization — ATR-Adaptive Stops
 

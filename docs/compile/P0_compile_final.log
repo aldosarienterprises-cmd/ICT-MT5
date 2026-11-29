@@ -1,0 +1,22 @@
+
+
+MQL5/Experts/ICT_EA.mq5 : information: compiling 'ICT_EA.mq5'
+MQL5\Include\Trade\Trade.mqh : information: including 'Trade.mqh'
+MQL5\Include\Object.mqh : information: including 'Object.mqh'
+MQL5\Include\StdLibErr.mqh : information: including 'StdLibErr.mqh'
+MQL5\Include\Trade\OrderInfo.mqh : information: including 'OrderInfo.mqh'
+MQL5\Include\Trade\HistoryOrderInfo.mqh : information: including 'HistoryOrderInfo.mqh'
+MQL5\Include\Trade\PositionInfo.mqh : information: including 'PositionInfo.mqh'
+MQL5\Include\Trade\DealInfo.mqh : information: including 'DealInfo.mqh'
+MQL5\Include\ICT_SafetyGuard.mqh : information: including 'ICT_SafetyGuard.mqh'
+MQL5\Include\ICT_MarketStructure.mqh : information: including 'ICT_MarketStructure.mqh'
+MQL5\Include\ICT_OrderBlocks.mqh : information: including 'ICT_OrderBlocks.mqh'
+MQL5\Include\ICT_FairValueGap.mqh : information: including 'ICT_FairValueGap.mqh'
+MQL5\Include\ICT_LiquidityPools.mqh : information: including 'ICT_LiquidityPools.mqh'
+MQL5\Include\ICT_KillZones.mqh : information: including 'ICT_KillZones.mqh'
+MQL5\Include\ICT_PDArray.mqh : information: including 'ICT_PDArray.mqh'
+MQL5\Include\ICT_RiskManager.mqh : information: including 'ICT_RiskManager.mqh'
+MQL5\Include\ICT_SignalGenerator.mqh : information: including 'ICT_SignalGenerator.mqh'
+ : information: generating code
+ : information: code generated
+Result: 0 errors, 0 warnings, 2855 msec elapsed, cpu='X64 Regular'
