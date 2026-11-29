@@ -82,16 +82,21 @@ Run the EA on a VPS or a stable terminal if you want consistent session coverage
 |---|---:|---|
 | `ICT_Symbol` | `XAUUSD` | Trading symbol used by the EA. |
 | `ICT_ExecTf` | `PERIOD_M5` | Execution timeframe. |
-| `ICT_RiskPercent` | `1.0` | Risk per trade as a percentage of equity. |
-| `ICT_MaxDailyLoss` | `2.0` | Daily loss cap in percent. |
-| `ICT_MaxTrades` | `3` | Maximum number of trades per day. |
+| `InpEnableDemoTrading` | `false` | Order sending on DEMO accounts only; `false` = signal-only. EA refuses to load on live accounts. |
+| `InpEmergencyStop` | `false` | Kill switch (also: terminal global variable `ICT_EA_KILL` = 1). |
+| `InpMagic` | `20261129` | Magic number for this EA's trades. |
+| `ICT_RiskPercent` | `1.0` | Risk per trade, % of equity, including commission + slippage. Hard max 1.0. |
+| `ICT_MaxDailyLoss` | `2.0` | Daily loss cap, % of start-of-day equity. Hard max 2.0. |
+| `ICT_MaxTrades` | `3` | Maximum number of trades per day (1..3). |
+| `InpCommissionPerLotSide` | `3.50` | Commission per lot per side, account currency (0 for Standard accounts). |
+| `InpSlippagePoints` | `30` | Estimated adverse slippage per fill (points); also the order deviation. |
+| `InpMaxSpreadPoints` | `50` | Trades are rejected when the spread is wider. |
 | `ICT_Lookback` | `5` | Swing / liquidity lookback for structure detection. |
 | `ICT_UseLondonKZ` | `true` | Enables London kill zone logic. |
 | `ICT_UseNYKZ` | `true` | Enables New York kill zone logic. |
 | `ICT_UseHigherTFFilter` | `true` | Requires higher-timeframe structure alignment. |
 | `ICT_MinConfidence` | `60` | Minimum signal confidence needed before entry. |
 | `ICT_UseKillZoneOnly` | `true` | Hard session filter for entries. |
-| `ICT_FixedLot` | `0.0` | Optional fixed lot override for testing only. |
 | `ICT_DebugMode` | `true` | Prints diagnostic status to the terminal. |
 
 ## Backtesting Workflow

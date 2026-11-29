@@ -1,0 +1,7 @@
+
+
+MQL5/Scripts/ICT_PositionSizer_Tests.mq5 : information: compiling 'ICT_PositionSizer_Tests.mq5'
+MQL5\Include\ICT_PositionSizer.mqh : information: including 'ICT_PositionSizer.mqh'
+ : information: generating code
+ : information: code generated
+Result: 0 errors, 0 warnings, 362 msec elapsed, cpu='X64 Regular'

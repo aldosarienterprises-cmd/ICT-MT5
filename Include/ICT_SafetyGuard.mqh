@@ -37,9 +37,14 @@ private:
    double   m_realizedToday;
    double   m_floatingNow;
    double   m_startBalance;
+   double   m_dayStartEquity;   // P1: equity at the first observation of the server day (persisted)
+   double   m_dailyLimit;       // P1: money value of the daily cap
+   double   m_dayLoss;          // P1: max(equity drawdown since day start, EA realized+floating loss)
    int      m_tradesToday;
    datetime m_lastUpdate;
    string   m_haltGv;
+   string   m_dayEqGv;
+   string   m_dayEqDayGv;
    CTrade   m_trade;
 
    datetime ServerDayStart() const
@@ -95,6 +100,23 @@ private:
       GlobalVariableSet(m_haltGv,(double)ServerDayStart());
      }
 
+   // P1: start-of-day equity, persisted so restarts keep the same reference.
+   // If the EA first starts mid-day, the reference is current equity minus today's
+   // EA realized + floating P&L (i.e. equity before the EA's trades today).
+   void UpdateDayStartEquity()
+     {
+      const double today=(double)ServerDayStart();
+      if(GlobalVariableCheck(m_dayEqDayGv) && GlobalVariableGet(m_dayEqDayGv)==today && GlobalVariableCheck(m_dayEqGv))
+        {
+         m_dayStartEquity=GlobalVariableGet(m_dayEqGv);
+         return;
+        }
+      m_dayStartEquity=AccountInfoDouble(ACCOUNT_EQUITY)-(m_realizedToday+m_floatingNow);
+      GlobalVariableSet(m_dayEqGv,m_dayStartEquity);
+      GlobalVariableSet(m_dayEqDayGv,today);
+      Print("[ICT_SAFETY] day-start equity set to ",DoubleToString(m_dayStartEquity,2));
+     }
+
 public:
             CSafetyGuard()
      {
@@ -110,9 +132,14 @@ public:
       m_realizedToday=0.0;
       m_floatingNow=0.0;
       m_startBalance=0.0;
+      m_dayStartEquity=0.0;
+      m_dailyLimit=0.0;
+      m_dayLoss=0.0;
       m_tradesToday=0;
       m_lastUpdate=0;
       m_haltGv="";
+      m_dayEqGv="";
+      m_dayEqDayGv="";
      }
 
    // Returns false if the EA must not run at all (wrong account type / symbol).
@@ -127,6 +154,8 @@ public:
       m_emergencyInput=emergencyStop;
       m_isTester=(MQLInfoInteger(MQL_TESTER)!=0);
       m_haltGv="ICT_EA_HALT_"+IntegerToString(m_magic);
+      m_dayEqGv="ICT_EA_DAYEQ_"+IntegerToString(m_magic);
+      m_dayEqDayGv="ICT_EA_DAYEQD_"+IntegerToString(m_magic);
       m_trade.SetExpertMagicNumber((ulong)m_magic);
       m_trade.SetTypeFillingBySymbol(m_symbol);
 
@@ -188,15 +217,23 @@ public:
       ScanHistory();
       ScanFloating();
       m_startBalance=AccountInfoDouble(ACCOUNT_BALANCE)-m_realizedToday;
-      const double limit=m_startBalance*(m_maxDailyLossPct/100.0);
+      UpdateDayStartEquity();
+
+      // P1: 2% of START-OF-DAY EQUITY. Loss is the worse of (a) account equity drawdown since
+      // day start and (b) this EA's realized + floating P&L today.
+      m_dailyLimit=m_dayStartEquity*(m_maxDailyLossPct/100.0);
+      const double equityLoss=m_dayStartEquity-AccountInfoDouble(ACCOUNT_EQUITY);
+      const double eaLoss=-(m_realizedToday+m_floatingNow);
+      m_dayLoss=MathMax(0.0,MathMax(equityLoss,eaLoss));
 
       m_dailyHalted=HaltPersistedForToday();
-      if(!m_dailyHalted && limit>0.0 && (m_realizedToday+m_floatingNow)<=-limit)
+      if(!m_dailyHalted && m_dailyLimit>0.0 && m_dayLoss>=m_dailyLimit)
         {
          m_dailyHalted=true;
          PersistHalt();
-         Print("[ICT_SAFETY] DAILY LOSS CAP HIT: realized=",DoubleToString(m_realizedToday,2),
-               " floating=",DoubleToString(m_floatingNow,2)," limit=-",DoubleToString(limit,2),
+         Print("[ICT_SAFETY] DAILY LOSS CAP HIT: dayStartEquity=",DoubleToString(m_dayStartEquity,2),
+               " equityLoss=",DoubleToString(equityLoss,2)," eaRealized=",DoubleToString(m_realizedToday,2),
+               " eaFloating=",DoubleToString(m_floatingNow,2)," limit=-",DoubleToString(m_dailyLimit,2),
                ". Closing EA positions, halted until next server day.");
         }
 
@@ -230,6 +267,17 @@ public:
       why="";
       return true;
      }
+
+   // P1: money that can still be lost today before the cap. The sizer rejects any trade
+   // whose 1% worst-case risk exceeds this, so a new trade can never push the day past -2%.
+   double RemainingDailyBudget() const
+     {
+      if(m_dailyHalted || m_killActive) return 0.0;
+      return MathMax(0.0,m_dailyLimit-m_dayLoss);
+     }
+   double DayStartEquity() const { return m_dayStartEquity; }
+   double DayLoss() const { return m_dayLoss; }
+   double DailyLimit() const { return m_dailyLimit; }
 
    bool   IsTradingEnabled() const { return m_tradingEnabled; }
    bool   IsKillActive() const { return m_killActive; }

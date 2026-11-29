@@ -1,5 +1,29 @@
 # Changelog — ICT-MT5
 
+## [v1.04] — 2026-11-29
+### P1 — Risk management and execution accuracy (SMC entry logic unchanged)
+
+**New `Include/ICT_PositionSizer.mqh`** (pure math, unit-tested via `tests/run_tests.sh`):
+- Lots from the broker spec: tick size, tick value (loss), contract size, volume min/max/step/limit.
+- Money at risk per lot = stop distance (from executable price, so spread is included) + 2x slippage + round-trip commission.
+- Always rounds DOWN to the volume step; rejects (never clamps up) when the minimum lot would exceed 1%.
+- Rejects invalid specs, tick value inconsistent with contract*tickSize (same-currency accounts), SL/TP on wrong side or inside stops level, spread >= stop, risk % > 1.0, trade risk > remaining daily budget.
+
+**`ICT_EA.mq5`:**
+- Removed `ICT_FixedLot` (risk bypass). Removed the EA's 0.01 "pip" sizing (sizing was ~10x too small).
+- Inputs: `InpCommissionPerLotSide`, `InpSlippagePoints`, `InpMaxSpreadPoints`; hard limits risk <= 1%, daily <= 2%, trades 1..3.
+- SL/TP keep the signal's distances, re-anchored to the live ask/bid and normalised to tick size.
+- Spread filter, margin check (`OrderCalcMargin`), `OrderCheck` pre-validation, fill mode from `SYMBOL_FILLING_MODE`.
+- Duplicate prevention: any open position on the symbol or EA pending order blocks entry; max one order per M5 bar.
+- Post-fill check logs real money at risk from the actual fill price; warns if slippage exceeded the estimate.
+- `OnTradeTransaction` counts only this EA's deals and records real net P&L.
+
+**`ICT_RiskManager.mqh`:** persistent ATR handle read on the last closed bar; removed fixed 500-pip fallback (no ATR → no trade); removed min-lot-clamping `CalcLotSize`/`NormalizeVolume`; `RecordClosedTrade` records real net P&L.
+
+**`ICT_SafetyGuard.mqh`:** daily cap = 2% of start-of-day equity (persisted); loss = worse of account equity drawdown and EA realized+floating; `RemainingDailyBudget()` feeds the sizer.
+
+**Tests:** `tests/run_tests.sh` (1,426 checks + 300,000 random cases, 0 violations). `tests/mql5/ICT_PositionSizer_Tests.mq5` prints the live broker spec and sample sizings (read-only).
+
 ## [v1.03] — 2026-11-29
 ### P0 — Compilation fixes + demo-only safety layer (strategy logic unchanged)
 

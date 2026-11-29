@@ -62,6 +62,7 @@ private:
    double         m_atrValue;           // current ATR value in price units
    int            m_stopLossPips;       // computed stop loss in pips
    int            m_takeProfitPips;     // computed take profit in pips
+   int            m_atrHandle;          // P1: persistent ATR handle (created once in Init)
 
    double PipSize(const string symbol) const
      {
@@ -106,41 +107,23 @@ private:
         }
      }
 
-   double RawRiskAmount() const
-     {
-      return m_accountEquity*(m_riskPercent/100.0);
-     }
-
-   double NormalizeVolume(const string symbol,const double lots) const
-     {
-      const double minLot=SymbolInfoDouble(symbol,SYMBOL_VOLUME_MIN);
-      const double maxLot=SymbolInfoDouble(symbol,SYMBOL_VOLUME_MAX);
-      const double step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
-      if(step<=0.0) return MathMax(minLot,MathMin(maxLot,lots));
-      double normalized=MathFloor(lots/step)*step;
-      normalized=NormalizeDouble(normalized,2);
-      if(normalized<minLot) normalized=minLot;
-      if(normalized>maxLot) normalized=maxLot;
-      return normalized;
-     }
+   // P1: RawRiskAmount()/NormalizeVolume() removed. NormalizeVolume clamped UP to the minimum
+   // lot, which could exceed 1% risk. All sizing now goes through ICT_PositionSizer.mqh.
 
    // =====================================================================
-   // ATR CALCULATION — iATR on the exec timeframe bars
+   // ATR CALCULATION
+   // P1: one persistent handle (previously created + released every call, so
+   // CopyBuffer usually failed and the fixed 500-pip fallback was used).
+   // Reads the last CLOSED bar (shift 1) so the stop does not move intra-bar.
    // =====================================================================
-   double CalcATR(const string symbol,const ENUM_TIMEFRAMES tf,const int period=14) const
+   double CalcATR() const
      {
-      int handle=iATR(symbol,tf,period);
-      if(handle==INVALID_HANDLE)
+      if(m_atrHandle==INVALID_HANDLE)
          return 0.0;
       double buf[];
-      if(CopyBuffer(handle,0,0,1,buf)!=-1)
-        {
-         double val=buf[0];
-         IndicatorRelease(handle);
-         return val;
-        }
-      IndicatorRelease(handle);
-      return 0.0;
+      if(CopyBuffer(m_atrHandle,0,1,1,buf)!=1)
+         return 0.0;
+      return (buf[0]>0.0 ? buf[0] : 0.0);
      }
 
    // =====================================================================
@@ -154,22 +137,12 @@ private:
       m_stopLossPips=0;
       m_takeProfitPips=0;
 
-      // Use M5 for exec (faster signal) but ATR on H1 (more stable)
-      const ENUM_TIMEFRAMES atrTf=(StringFind(m_symbol,"XAU")>=0) ? PERIOD_H1 : PERIOD_M5;
-      m_atrValue=CalcATR(m_symbol,atrTf,14);
+      m_atrValue=CalcATR();
 
       if(m_atrValue<=0.0)
         {
-         // Fallback: if ATR unavailable, use symbol-specific fixed stops
-         if(StringFind(m_symbol,"XAU")>=0)
-            m_stopLossPips=500;  // ~500 pips = $50 = 1% on $5000 acct
-         else if(StringFind(m_symbol,"NAS")>=0)
-            m_stopLossPips=15;   // 15 points = ~$7.50 on 0.5 lots
-         else if(StringFind(m_symbol,"US30")>=0 || StringFind(m_symbol,"DJ")>=0)
-            m_stopLossPips=20;   // 20 points = ~$20 on 1 lot
-         else
-            m_stopLossPips=50;   // generic fallback
-         m_takeProfitPips=(int)(m_stopLossPips*m_rrRatio);
+         // P1: no fixed-stop fallback. Stops stay 0 => SL == entry => the position
+         // sizer rejects the trade (SIZER_SL_WRONG_SIDE) instead of guessing a stop.
          return;
         }
 
@@ -217,8 +190,16 @@ public:
          m_atrValue=0.0;
          m_stopLossPips=0;
          m_takeProfitPips=0;
+         m_atrHandle=INVALID_HANDLE;
          ArrayResize(m_tradeHistory,0);
         }
+
+   void Deinit()
+     {
+      if(m_atrHandle!=INVALID_HANDLE)
+         IndicatorRelease(m_atrHandle);
+      m_atrHandle=INVALID_HANDLE;
+     }
 
    void Init(const string symbol,const double riskPercent=1.0,const double maxDailyLoss=2.0)
      {
@@ -228,9 +209,15 @@ public:
       m_accountEquity=AccountInfoDouble(ACCOUNT_EQUITY);
       m_pipValue=PipValuePerLot(symbol);
       m_dailyLossCap=m_accountEquity*(m_maxDailyLoss/100.0);
+      // ATR on H1 for gold (v1.02 design), M5 otherwise. Unchanged parameters; persistent handle (P1).
+      const ENUM_TIMEFRAMES atrTf=(StringFind(m_symbol,"XAU")>=0) ? PERIOD_H1 : PERIOD_M5;
+      Deinit();
+      m_atrHandle=iATR(m_symbol,atrTf,14);
       ResetIfNewDay();
       ComputeATRStops();
      }
+
+   bool IsATRReady() const { return m_atrValue>0.0 && m_stopLossPips>0; }
 
    // =====================================================================
    // DESIGN DECISION: ATR is recalculated on every Refresh() call so
@@ -266,24 +253,8 @@ public:
       return (m_state!=RISK_HALTED && m_consecutiveLosses<m_maxConsecutiveLosses);
      }
 
-   // =====================================================================
-   // Lot sizing: riskAmount / (stopLossPips * pipValue)
-   // ATR-adaptive stops ensure lot size is correct for current volatility
-   // =====================================================================
-   double CalcLotSize(const double stopLossPips)
-     {
-      if(stopLossPips<=0.0 || m_pipValue<=0.0)
-         return 0.0;
-      const double riskAmount=RawRiskAmount();
-      const double lots=riskAmount/(stopLossPips*m_pipValue);
-      return NormalizeVolume(m_symbol,lots);
-     }
-
-   // Overload: use the precomputed ATR-adaptive stop
-   double CalcLotSizeATR()
-     {
-      return CalcLotSize((double)GetStopLossPips());
-     }
+   // P1: CalcLotSize()/CalcLotSizeATR() removed. They mixed pip definitions with the EA
+   // (sizing was ~10x too small) and clamped up to the minimum lot. Use SizerCalculate().
 
    double CalcStopLoss(const double entryPrice,const int stopLossPips,const bool isBuy)
      {
@@ -311,23 +282,25 @@ public:
       return CalcTakeProfit(entryPrice,GetStopLossPips(),isBuy,m_rrRatio);
      }
 
-   void RecordTrade(const double entry,const double exit,const double sl,const double tp,const double lots,const bool isWin,const bool isBuy)
+   // P1: records the REAL net result of a closing deal (profit + commission + swap + fee)
+   // in account currency. Previously a synthetic +3R/-1R was recorded from entry==sl,
+   // which always produced 0 and left the daily cap inert.
+   void RecordClosedTrade(const double exitPrice,const double lots,const double netProfit,const bool isBuy)
      {
       STradeRecord t;
-      t.entryPrice=entry;
-      t.exitPrice=exit;
-      t.stopLoss=sl;
-      t.takeProfit=tp;
+      t.entryPrice=0.0;
+      t.exitPrice=exitPrice;
+      t.stopLoss=0.0;
+      t.takeProfit=0.0;
       t.lotSize=lots;
-      t.isWin=isWin;
+      t.isWin=(netProfit>0.0);
       t.isBuy=isBuy;
       t.openTime=TimeCurrent();
       t.closeTime=TimeCurrent();
       t.symbol=m_symbol;
-      const double stopLossPips=MathAbs(entry-sl)/MathMax(PipSize(m_symbol),_Point);
-      const double riskAmount=stopLossPips*m_pipValue*(lots>0.0 ? lots : 1.0);
-      t.riskAmount=riskAmount;
-      t.pnl=isWin ? riskAmount*3.0 : -riskAmount;
+      t.riskAmount=0.0;
+      t.pnl=netProfit;
+      const bool isWin=t.isWin;
       const int size=ArraySize(m_tradeHistory);
       ArrayResize(m_tradeHistory,size+1);
       m_tradeHistory[size]=t;

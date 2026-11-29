@@ -19,14 +19,17 @@ Include/ICT_KillZones.mqh           ← Session timing engine
 Include/ICT_PDArray.mqh             ← Premium / discount engine
 Include/ICT_RiskManager.mqh         ← Risk and sizing engine
 Include/ICT_SignalGenerator.mqh     ← Signal aggregation engine
-Include/ICT_SafetyGuard.mqh         ← Demo-only gate, kill switch, daily cap (P0)
+Include/ICT_SafetyGuard.mqh         ← Demo-only gate, kill switch, daily cap (P0/P1)
+Include/ICT_PositionSizer.mqh       ← Spec-based 1% sizing incl. costs (P1, pure math)
+tests/run_tests.sh                  ← clang++ unit tests of the sizer (same .mqh)
 ```
 
 ## Audit status (2026-11-29)
 
 - P0 done (branch `p0-safety-compile`): compiles 0 errors / 0 warnings; demo-only, trading off by default.
-- P1 (risk/execution) and P2 (SMC logic) NOT started — require explicit approval.
-- Known open issues: lot sizing ~10x too small (pip mismatch), min-lot clamp can exceed 1%, OB invalidation inverted, no sweep requirement, no M15/H4, sessions ignore DST. Python backtests in `docs/` use random outcomes.
+- P1 done (branch `p1-risk-execution`): spec-based sizing incl. costs, equity daily cap, duplicate prevention. Rollback tag `P0-complete`.
+- P2 (SMC logic) NOT started — requires explicit approval.
+- Known open issues (P2): OB invalidation inverted, no sweep requirement, no M15/H4, sessions ignore DST. Python backtests in `docs/` use random outcomes.
 
 ## Current Status
 
