@@ -34,12 +34,7 @@ Dependencies: ICT_Compat.mqh and native MQL5 price series functions.
 // right (p+k <= lastBar): a swing is never known before it is confirmed.
 bool LIQ_IsSwingLow(ICT_BARS(r),const int p,const int k,const int lastBar,const int dir)
   {
-   if(p-k<0 || p+k>lastBar) return false;
-   const double low=ICT_L(r,p,dir);
-   for(int j=1;j<=k;j++)
-      if(ICT_L(r,p-j,dir)<=low || ICT_L(r,p+j,dir)<=low)
-         return false;
-   return true;
+   return ICT_IsFractal(r,p,k,lastBar,dir);
   }
 
 // Pool at swing p is intact going into bar s if no bar in (p, s) traded below its level.

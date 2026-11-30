@@ -7,6 +7,7 @@
 #include "../../Include/ICT_KillZones.mqh"
 #include "../../Include/ICT_OrderBlocks.mqh"
 #include "../../Include/ICT_LiquidityPools.mqh"
+#include "../../Include/ICT_MarketStructure.mqh"
 
 static int g_pass=0, g_fail=0;
 #define CHECK(cond,msg) do{ if(cond){g_pass++;} else {g_fail++; std::printf("  FAIL: %s (line %d)\n",msg,__LINE__);} }while(0)
@@ -149,8 +150,46 @@ static void TestLiquidity(){
   CHECK(LIQ_SweepAt(m.data(),e,2,50,-1,lvl) && lvl==-95.0,"BSL sweep mirrored (level as real price)");
 }
 
+// Zig-zag with rising swings: legs up/down, each leg `len` bars. Returns closes path.
+static Bars ZigZag(double start,const std::vector<double> &pivots,int len){
+  Bars b; double p=start;
+  for(double tgt:pivots){ double step=(tgt-p)/len; for(int i=0;i<len;i++){ double o=p, c=p+step; b.push_back(c>=o ? B(o,c+0.05,o-0.01,c) : B(o,o+0.01,c-0.05,c)); p=c; } }
+  return b;
+}
+static void TestStructure(){
+  std::printf("[market structure / MTF]\n");
+  // Higher highs & higher lows: 100->110->105->115->108->120
+  Bars up=ZigZag(100,{110,105,115,108,120},4); int n=(int)up.size();
+  int bb,ev; double sh,sl;
+  CHECK(MS_TrendEx(up.data(),n-1,2,bb,ev,sh,sl)==1,"uptrend = bullish");
+  CHECK(ev==MS_EVENT_BOS,"continuation break labelled BOS");
+  Bars dn=Mirror(up);
+  CHECK(MS_Trend(dn.data(),n-1,2)==-1,"mirrored = bearish");
+  // Reversal: uptrend then a close below the last confirmed swing low (108) -> CHoCH, bearish
+  Bars rev=ZigZag(100,{110,105,115,108,120,104},4); int m=(int)rev.size();
+  CHECK(MS_TrendEx(rev.data(),m-1,2,bb,ev,sh,sl)==-1 && ev==MS_EVENT_CHOCH,"break against trend = CHoCH");
+  // Wick-only break must NOT flip structure: append bar with low far below swing low but close above
+  Bars w=up; double lastSL=0; { int b2,e2; double h2; MS_TrendEx(w.data(),n-1,2,b2,e2,h2,lastSL); }
+  w.push_back(B(119,119.5,lastSL-3.0,119.0));
+  CHECK(MS_Trend(w.data(),(int)w.size()-1,2)==1,"wick below swing low (close above) does not break structure");
+  // Trend persists on bars without a break (old code reset to NEUTRAL)
+  Bars f=up; for(int i=0;i<6;i++) f.push_back(B(119.8,119.95,119.7,119.85));
+  CHECK(MS_Trend(f.data(),(int)f.size()-1,2)==1,"trend persists through inside bars");
+  // No-lookahead: a swing needs k bars on its right; trend at bar index t uses only bars <= t
+  CHECK(MS_Trend(up.data(),3,2)==0,"not enough bars -> undefined");
+  // Alignment
+  CHECK(MS_Aligned(up.data(),n,2,up.data(),n,2,+1),"H1 & M15 bullish -> aligned long");
+  CHECK(!MS_Aligned(up.data(),n,2,dn.data(),n,2,+1),"M15 bearish blocks long");
+  CHECK(!MS_Aligned(dn.data(),n,2,up.data(),n,2,+1),"H1 bearish blocks long");
+  CHECK(MS_Aligned(dn.data(),n,2,dn.data(),n,2,-1),"both bearish -> aligned short");
+  // ClosedCount: H1 bars at 09:00 and 10:00; at 10:05 only the 09:00 bar is closed
+  Bars h(2); h[0]=B(1,1,1,1); h[1]=B(1,1,1,1); h[0].time=9*3600; h[1].time=10*3600;
+  CHECK(ICT_ClosedCount(h.data(),2,3600,10*3600+300)==1,"forming H1 bar excluded");
+  CHECK(ICT_ClosedCount(h.data(),2,3600,11*3600)==2,"H1 bar included once closed");
+}
+
 int main(){
-  TestCalendar(); TestDST(); TestServerModels(); TestSessions(); TestOrderBlocks(); TestLiquidity();
+  TestCalendar(); TestDST(); TestServerModels(); TestSessions(); TestOrderBlocks(); TestLiquidity(); TestStructure();
   std::printf("\nSMC RESULT: %d passed, %d failed\n",g_pass,g_fail);
   return g_fail==0?0:1;
 }
