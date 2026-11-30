@@ -5,10 +5,30 @@ Description: Detects three-candle fair value gaps, measures fill progress, and t
 Author: Malibongwe Ndhlovu
 Supervisor: Malibongwe Ndhlovu
 Date: 2026-05-18
-Dependencies: Native MQL5 price series functions (iBars, iHigh, iLow, iClose, iTime, SymbolInfoDouble, SymbolInfoInteger).
+Changes:
+  - v1.05 (P2): FVG_InLeg() pure rule (MQL5 + C++) used by the signal engine to confirm
+    displacement. Class: detection no longer uses the still-forming bar 0 (repaint fix).
+Dependencies: ICT_Compat.mqh and native MQL5 price series functions.
 */
 #ifndef ICT_FAIR_VALUE_GAP_MQH
 #define ICT_FAIR_VALUE_GAP_MQH
+
+#include "ICT_Compat.mqh"
+
+// Bullish FVG (mirrored: bearish) at bar j: low[j] > high[j-2]. True if any FVG has its third
+// candle j in [fromBar, toBar] (closed bars). Used as the displacement requirement.
+bool FVG_InLeg(ICT_BARS(r),const int fromBar,const int toBar,const int dir)
+  {
+   for(int j=MathMax(2,fromBar);j<=toBar;j++)
+     {
+      const int a=j-2;
+      if(ICT_L(r,j,dir)>ICT_H(r,a,dir))
+         return true;
+     }
+   return false;
+  }
+
+#ifdef __MQL5__
 
 enum ENUM_FVG_TYPE
   {
@@ -215,7 +235,7 @@ public:
          m_lastBarTime=barTime;
          const int bars=iBars(m_symbol,m_timeframe);
          const int limit=MathMin(lookback,bars-3);
-         for(int i=1;i<=limit;i++)
+         for(int i=2;i<=limit;i++)     // P2: right candle (i-1) must be a CLOSED bar
            {
             DetectAt(i,true);
             DetectAt(i,false);
@@ -333,5 +353,6 @@ public:
       return c;
      }
   };
+#endif // __MQL5__
 
 #endif

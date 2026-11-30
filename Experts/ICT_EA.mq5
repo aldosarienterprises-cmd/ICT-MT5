@@ -1,22 +1,20 @@
 #property copyright "Malibongwe Ndhlovu"
 #property link      "https://github.com/MB-Ndhlovu/ICT-MT5"
-#property version   "1.04"
+#property version   "1.05"
 // v1.03 (P0): compile fixes + demo-only safety layer (ICT_SafetyGuard). Strategy logic unchanged.
 // v1.04 (P1): spec-based position sizing incl. costs (ICT_PositionSizer), validated SL/TP,
 //             equity-based daily cap with pre-trade budget, duplicate-order prevention.
 //             SMC entry logic unchanged.
+// v1.05 (P2): SMC logic rebuilt on closed bars: mandatory liquidity sweep, M5 MSS + order block
+//             (fixed invalidation), H1/M15 structure alignment, DST-aware kill zones, structural
+//             stop. Decision = SMC_Evaluate() (same code as tests/cpp unit tests + real-data
+//             backtest). All P0/P1 safety, sizing and execution controls unchanged.
 
 #include <Trade/Trade.mqh>
 #include <ICT_SafetyGuard.mqh>
 #include <ICT_PositionSizer.mqh>
-#include <ICT_MarketStructure.mqh>
-#include <ICT_OrderBlocks.mqh>
-#include <ICT_FairValueGap.mqh>
-#include <ICT_LiquidityPools.mqh>
-#include <ICT_KillZones.mqh>
-#include <ICT_PDArray.mqh>
 #include <ICT_RiskManager.mqh>
-#include <ICT_SignalGenerator.mqh>
+#include <ICT_SignalGenerator.mqh>     // pulls in KillZones, OrderBlocks, LiquidityPools, MarketStructure, FVG
 
 input group "=== SAFETY (P0) ==="
 input bool           InpEnableDemoTrading   = false;     // Allow order sending (DEMO accounts only). false = signal-only
@@ -37,26 +35,33 @@ input double         InpCommissionPerLotSide = 3.50;      // account ccy per 1.0
 input int            InpSlippagePoints      = 30;         // estimated adverse slippage per fill, points (30 = $0.30 on 2-digit gold)
 input int            InpMaxSpreadPoints     = 50;         // reject trade if spread wider than this, points
 
-input group "=== ICT MODULES ==="
-input int            ICT_Lookback           = 5;
-input bool           ICT_UseLondonKZ        = true;
-input bool           ICT_UseNYKZ            = true;
-input bool           ICT_UseHigherTFFilter   = true;
+input group "=== SESSIONS (P2: DST-aware) ==="
+input ENUM_SERVER_TZ InpServerTZ            = SERVER_TZ_NY_PLUS7; // IC Markets: server = New York + 7h (GMT+2/+3)
+input int            InpServerUtcOffset     = 0;          // only for SERVER_TZ_FIXED_UTC
+input bool           ICT_UseLondonKZ        = false;      // London 03-05 NY (off: v1.02 gold filter excluded it)
+input bool           ICT_UseNYKZ            = true;       // NY open 07-10 + NY close 15-17 NY time
+input bool           ICT_UseKillZoneOnly     = true;      // false = ignore kill zones (testing only)
 
-input group "=== SIGNAL FILTERING ==="
-input int            ICT_MinConfidence      = 60;
-input bool           ICT_UseKillZoneOnly     = true;
+input group "=== SMC MODEL (P2) ==="
+input int            ICT_Lookback           = 5;          // M5 fractal strength for liquidity pools
+input int            InpMSSLookback         = 2;          // M5 fractal strength of the swing broken by the MSS
+input int            InpM15Lookback         = 3;          // M15 structure fractal strength
+input int            InpH1Lookback          = 3;          // H1 structure fractal strength
+input int            InpPoolLookbackBars    = 288;        // M5 bars searched for intact pools (288 = 24h)
+input int            InpMSSWindowBars       = 12;         // max M5 bars sweep -> MSS
+input int            InpEntryExpiryBars     = 24;         // max M5 bars MSS -> OB retest
+input bool           InpRequireFVG          = true;       // displacement must leave an FVG
+input double         InpSLBufferATR         = 0.10;       // SL beyond sweep extreme, x ATR14(M5)
+input double         InpMinStopATR          = 0.5;        // reject stop < x ATR
+input double         InpMaxStopATR          = 4.0;        // reject stop > x ATR
+// P2: ICT_MinConfidence and ICT_UseHigherTFFilter removed. Every rule is mandatory (no partial
+// score) and H1/M15 alignment is always required.
 
 input group "=== DIAGNOSTICS ==="
 // P1: ICT_FixedLot removed — every order is sized by ICT_PositionSizer; no bypass exists.
 input bool           ICT_DebugMode          = true;
 
-CMarketStructure g_struct;
-COrderBlocks     g_ob;
-CFairValueGap    g_fvg;
-CLiquidityPools  g_liq;
 CKillZones       g_kz;
-CPDArray         g_pd;
 CRiskManager     g_rm;
 CSignalGenerator g_sig;
 CSafetyGuard     g_guard;
@@ -65,6 +70,10 @@ datetime         g_lastOrderBar=0;          // P1: at most one order per executi
 datetime         g_lastRejectLogBar=0;
 int              g_tradesToday=0;
 datetime         g_lastTradeDay=0;
+datetime         g_lastEvalBar=0;           // P2: evaluate once per closed M5 bar
+long             g_lastSetupTraded=0;       // P2: one order per setup
+bool             g_clockOk=true;            // P2: server clock matches the time-zone model
+datetime         g_lastClockCheck=0;
 
 int CurrentDayKey()
   {
@@ -95,22 +104,39 @@ int OnInit()
      { Print("[ICT_EA] REFUSED: ICT_MaxTrades must be 1..3"); return(INIT_PARAMETERS_INCORRECT); }
    if(InpCommissionPerLotSide<0.0 || InpSlippagePoints<0 || InpMaxSpreadPoints<=0)
      { Print("[ICT_EA] REFUSED: invalid execution cost inputs"); return(INIT_PARAMETERS_INCORRECT); }
+   if(ICT_ExecTf!=PERIOD_M5)
+     { Print("[ICT_EA] REFUSED: P2 model executes on M5 (ICT_ExecTf must be M5)"); return(INIT_PARAMETERS_INCORRECT); }
+   if(ICT_Lookback<2 || InpMSSLookback<1 || InpM15Lookback<1 || InpH1Lookback<1 || InpPoolLookbackBars<20 ||
+      InpMSSWindowBars<1 || InpEntryExpiryBars<1 || InpSLBufferATR<0.0 || !(InpMinStopATR>0.0) || InpMaxStopATR<=InpMinStopATR)
+     { Print("[ICT_EA] REFUSED: invalid SMC model inputs"); return(INIT_PARAMETERS_INCORRECT); }
+   if(InpServerTZ==SERVER_TZ_FIXED_UTC && (InpServerUtcOffset<-12 || InpServerUtcOffset>14))
+     { Print("[ICT_EA] REFUSED: InpServerUtcOffset out of range"); return(INIT_PARAMETERS_INCORRECT); }
 
    if(!g_guard.Init(ICT_Symbol,InpMagic,ICT_MaxDailyLoss,ICT_MaxTrades,InpEnableDemoTrading,InpEmergencyStop))
       return(INIT_FAILED);
 
-   g_struct.Init(ICT_ExecTf,ICT_Symbol,ICT_Lookback,PERIOD_H1);
-   g_ob.Init(ICT_Symbol,ICT_ExecTf,&g_struct);
-   g_fvg.Init(ICT_Symbol,ICT_ExecTf);
-   g_liq.Init(ICT_Symbol,ICT_ExecTf,ICT_Lookback);
-   g_kz.Init();
-   g_pd.Init(ICT_Symbol,PERIOD_D1);
-   g_rm.Init(ICT_Symbol,ICT_RiskPercent,ICT_MaxDailyLoss);
-   g_sig.Init(ICT_Symbol,&g_struct,&g_ob,&g_fvg,&g_liq,&g_kz,&g_pd,&g_rm,ICT_ExecTf);
-   g_sig.SetMinConfidence(ICT_MinConfidence);
-   g_sig.SetRequireKillZone(ICT_UseKillZoneOnly);
-   g_lastTradeDay=CurrentDayKey();
+   const int mask=(ICT_UseLondonKZ ? KZ_MASK_LONDON : 0)|(ICT_UseNYKZ ? (KZ_MASK_NY_OPEN|KZ_MASK_NY_CLOSE) : 0);
+   if(ICT_UseKillZoneOnly && mask==0)
+     { Print("[ICT_EA] REFUSED: no kill zone enabled"); return(INIT_PARAMETERS_INCORRECT); }
+   g_kz.Init(InpServerTZ,InpServerUtcOffset,mask);
    g_kz.SetSymbol(ICT_Symbol);
+   g_rm.Init(ICT_Symbol,ICT_RiskPercent,ICT_MaxDailyLoss);
+
+   SSMCParams p;
+   SMC_DefaultParams(p);
+   p.kPool=ICT_Lookback; p.kMSS=InpMSSLookback; p.kM15=InpM15Lookback; p.kH1=InpH1Lookback;
+   p.poolLookback=InpPoolLookbackBars; p.mssWindow=InpMSSWindowBars; p.entryExpiry=InpEntryExpiryBars;
+   p.requireFVG=InpRequireFVG; p.requireSession=ICT_UseKillZoneOnly;
+   p.slBufferATR=InpSLBufferATR; p.minStopATR=InpMinStopATR; p.maxStopATR=InpMaxStopATR;
+   p.rr=g_rm.GetRRRatio(); p.sessionMask=mask; p.tzMode=InpServerTZ; p.fixedOffsetHours=InpServerUtcOffset;
+   g_sig.Init(ICT_Symbol,&g_rm,p);
+   g_lastTradeDay=CurrentDayKey();
+
+   CheckClock(true);
+   Print("[ICT_EA] P2 model: sweep(k=",ICT_Lookback,",",InpPoolLookbackBars," bars) -> MSS(k=",InpMSSLookback,
+         ",<=",InpMSSWindowBars," bars",(InpRequireFVG?",FVG":""),") -> OB retest(<=",InpEntryExpiryBars,
+         " bars, discount) | align H1(k=",InpH1Lookback,")+M15(k=",InpM15Lookback,") | sessions mask=",mask,
+         (ICT_UseKillZoneOnly?"":" (IGNORED)")," | RR=",DoubleToString(p.rr,1));
    return(INIT_SUCCEEDED);
   }
 
@@ -184,15 +210,18 @@ ENUM_ORDER_TYPE_FILLING ResolveFilling()
    return ORDER_FILLING_RETURN;
   }
 
-void RefreshModules()
+// P2: live terminals verify the broker clock against the session time-zone model.
+// A mismatch blocks NEW signals (sessions would be evaluated at the wrong NY time).
+void CheckClock(const bool force)
   {
-   g_struct.Refresh();
-   g_ob.Refresh(20);
-   g_fvg.Refresh(30);
-   g_liq.Refresh();
-   g_kz.Refresh();
-   g_pd.Refresh();
-   g_rm.Refresh();
+   const datetime now=TimeCurrent();
+   if(!force && now-g_lastClockCheck<3600) return;
+   g_lastClockCheck=now;
+   string msg="";
+   const bool ok=g_kz.CheckServerClock(msg);
+   if(ok!=g_clockOk || force)
+      Print("[ICT_EA] CLOCK ",(ok?"OK":"MISMATCH - new signals blocked"),": ",msg);
+   g_clockOk=ok;
   }
 
 bool TradeCanProceed()
@@ -226,11 +255,19 @@ bool PlaceTrade(const SSignal &sig)
      { LogRejectOncePerBar("spread "+DoubleToString(spread/point,0)+" pts > max "+IntegerToString(InpMaxSpreadPoints)); return false; }
    const double entry=(isBuy ? tick.ask : tick.bid);
 
-   // ---- P1: SL/TP keep the signal's distances, re-anchored to the executable price ----
-   const double slDist=MathAbs(sig.entryPrice-sig.stopLoss);
-   const double tpDist=MathAbs(sig.takeProfit-sig.entryPrice);
-   if(!(slDist>0.0) || !(tpDist>0.0))
-     { LogRejectOncePerBar("signal has no valid SL/TP distance (ATR not ready?)"); return false; }
+   // ---- P2: structural stop stays at its ABSOLUTE price (beyond the sweep); TP = RR x the
+   //      real stop distance from the executable price. Entry must still be on the discount
+   //      (buy) / premium (sell) side and the stop inside the ATR cap.
+   if(sig.setupId!=0 && sig.setupId==g_lastSetupTraded)
+      return false;                                   // one order per setup
+   if(isBuy ? !(entry<=sig.equilibrium) : !(entry>=sig.equilibrium))
+     { LogRejectOncePerBar("executable price "+DoubleToString(entry,_Digits)+" beyond equilibrium "+DoubleToString(sig.equilibrium,_Digits)); return false; }
+   const double slDist=(isBuy ? entry-sig.stopLoss : sig.stopLoss-entry);
+   if(!(slDist>0.0))
+     { LogRejectOncePerBar("structural stop on wrong side of executable price"); return false; }
+   if(sig.atr>0.0 && slDist>sig.maxStopATR*sig.atr)
+     { LogRejectOncePerBar("stop "+DoubleToString(slDist,_Digits)+" > max "+DoubleToString(sig.maxStopATR,1)+"x ATR"); return false; }
+   const double tpDist=slDist*sig.rrRatio;
 
    SSizerSpec spec;
    if(!ReadSymbolSpec(spec))
@@ -239,7 +276,7 @@ bool PlaceTrade(const SSignal &sig)
    SSizerRequest q;
    q.isBuy=isBuy;
    q.entryPrice=entry;
-   q.slPrice=(isBuy ? entry-slDist : entry+slDist);
+   q.slPrice=sig.stopLoss;
    q.tpPrice=(isBuy ? entry+tpDist : entry-tpDist);
    q.equity=AccountInfoDouble(ACCOUNT_EQUITY);
    q.riskPercent=ICT_RiskPercent;
@@ -307,7 +344,7 @@ bool PlaceTrade(const SSignal &sig)
    request.type=otype;
    request.type_time=ORDER_TIME_GTC;
    request.type_filling=ResolveFilling();            // P1: from SYMBOL_FILLING_MODE, not hardcoded FOK
-   request.comment="ICT P1";
+   request.comment="ICT P2";
 
    // P1: local pre-validation (does not send anything to the server).
    MqlTradeCheckResult check={};
@@ -315,6 +352,7 @@ bool PlaceTrade(const SSignal &sig)
      { LogRejectOncePerBar("OrderCheck retcode="+IntegerToString(check.retcode)+" "+check.comment); return false; }
 
    g_lastOrderBar=bar;   // P1: mark before sending so a retry in the same bar is impossible
+   g_lastSetupTraded=sig.setupId;
    if(!OrderSend(request,result))
      {
       Print("[ICT_EA] OrderSend failed: retcode=",result.retcode," ",result.comment);
@@ -347,16 +385,13 @@ bool PlaceTrade(const SSignal &sig)
 
 void PrintDebugStatus(const SSignal &sig)
   {
-   Print("[ICT_EA] bias=",EnumToString(g_pd.GetDailyBias()),
-         " kz=",g_kz.IsKillZoneTrue(),
-         " state=",g_struct.StateToString(),
-         " event=",g_struct.EventToString(),
-         " conf=",sig.confidence,
-         " dailyPnL=",DoubleToString(g_rm.GetDailyPnL(),2),
-         " tradesToday=",g_tradesToday,
+   Print("[ICT_EA] bar=",TimeToString(iTime(ICT_Symbol,ICT_ExecTf,1)),
+         " NY=",TimeToString((datetime)g_kz.ServerToNY(TimeCurrent()),TIME_DATE|TIME_MINUTES),
+         " kz=",g_kz.GetSessionName(),(g_kz.IsAllowedSession()?"(allowed)":""),
+         " signal=",EnumToString(sig.direction)," | ",sig.reason,
+         " | tradesToday=",g_tradesToday,
          " dayLoss=",DoubleToString(g_guard.DayLoss(),2),"/",DoubleToString(g_guard.DailyLimit(),2),
-         " atrReady=",g_rm.IsATRReady(),
-         " minConf=",g_sig.GetMinConfidence());
+         " clock=",(g_clockOk?"ok":"MISMATCH"));
   }
 
 void OnTick()
@@ -367,35 +402,23 @@ void OnTick()
    if(g_guard.IsKillActive() || g_guard.IsDailyHalted())
       return;
 
-   RefreshModules();
+   g_kz.Refresh();
+   g_rm.Refresh();
+   CheckClock(false);
 
-   const double bid=SymbolInfoDouble(ICT_Symbol,SYMBOL_BID);
-   const ENUM_STRUCTURE_STATE structureState=g_struct.GetState();
-   const ENUM_STRUCTURE_EVENT structureEvent=g_struct.GetLastEvent();
-   const bool structureStrong=g_struct.IsBoSStrong();
-   SOrderBlock bullOB;
-   SOrderBlock bearOB;
-   SFairValueGap bullFvg;
-   SFairValueGap bearFvg;
-   SLiquidityPool bslPool;
-   SLiquidityPool sslPool;
-   const bool structureTouched=(structureState!=STRUCTURE_NEUTRAL || structureEvent!=EVENT_NONE || structureStrong);
-   const bool obTouched=(g_ob.IsPriceInBullishOBZone(bid) || g_ob.IsPriceInBearishOBZone(bid) || g_ob.GetNearestBullishOB(bid,bullOB) || g_ob.GetNearestBearishOB(bid,bearOB) || g_ob.CountActiveBullishOBs()>0 || g_ob.CountActiveBearishOBs()>0);
-   const bool fvgTouched=(g_fvg.IsPriceInBullishFVG(bid) || g_fvg.IsPriceInBearishFVG(bid) || g_fvg.GetNearestOpenBullishFVG(bid,bullFvg) || g_fvg.GetNearestOpenBearishFVG(bid,bearFvg) || g_fvg.CountOpenBullishFVGs()>0 || g_fvg.CountOpenBearishFVGs()>0);
-   const bool liqTouched=(g_liq.GetNearestBSL(bid,bslPool) || g_liq.GetNearestSSL(bid,sslPool) || g_liq.WasLiquiditySwept()!=SWEEP_NONE || g_liq.CountSweptPools()>0);
-   const bool pdTouched=(g_pd.IsInDiscountZone(bid) || g_pd.IsInPremiumZone(bid) || g_pd.IsInOTEBuyZone(bid) || g_pd.IsInOTESellZone(bid) || g_pd.GetFib50()>0.0);
-   const bool kzTouched=ICT_UseKillZoneOnly ? g_kz.IsKillZoneTrue() : true;
-   const bool rmTouched=(g_rm.GetState()!=RISK_HALTED && g_rm.GetDailyLossCap()>0.0 && g_rm.GetPipSize()>0.0 && g_rm.GetPipValuePerLot()>0.0);
-   if(!(structureTouched && obTouched && fvgTouched && liqTouched && pdTouched && kzTouched && rmTouched))
+   // P2: the model is evaluated once, on the close of each M5 bar.
+   const datetime bar=iTime(ICT_Symbol,ICT_ExecTf,0);
+   if(bar==0 || bar==g_lastEvalBar)
       return;
+   g_lastEvalBar=bar;
 
    SSignal sig=g_sig.CheckSignals();
-   if(ICT_DebugMode)
+   if(ICT_DebugMode && (sig.direction!=SIGNAL_NONE || g_sig.LastSetup().rawDir!=0 || g_kz.IsAllowedSession()))
       PrintDebugStatus(sig);
    if(sig.direction==SIGNAL_NONE)
       return;
-   if(sig.confidence<ICT_MinConfidence)
-      return;
+   if(!g_clockOk)
+     { LogRejectOncePerBar("server clock does not match time-zone model ("+EnumToString(InpServerTZ)+")"); return; }
    PlaceTrade(sig);
   }
 
