@@ -40,8 +40,10 @@ Scripts/ICT_ExportBars.mq5          ← exports broker M1 bars + spread for the 
 - P3 done (`p3-strategy-research`, rollback tag `P2-complete`): pre-registered research, 5 hypotheses + 2 combos,
   none passed; the core pattern has no gross edge (712 trades, −0.04 R no costs). See `docs/P3_RESULTS.md`.
   EA v1.06 = v1.05 logic + signal journal / IC Markets checks / bar export. **No strategy recommended.**
-- Next: IC Markets SC signal-only validation (`docs/DEMO_VALIDATION_P3.md`); NY+7 clock model unverified live.
-  A new strategy idea needs its own pre-registration; the 2022–2025 holdout is now partially seen.
+- **RESUME HERE: `docs/CHECKPOINT_2026-11-30.md`** (status, MT5 deployment, validation progress, next steps).
+- MT5 (2026-11-30): IC Markets SC demo, Raw/USD/hedging; files deployed + compiled 0/0 in terminal; EA running
+  signal-only; live spec and NY+7 clock verified (`CLOCK OK +2.00h`). Pending: M5 chart, spec script, signal-only
+  tester run, parity check, 2-week journal, safety tests. A new strategy idea needs its own pre-registration.
 - Old Python backtests moved to `docs/legacy_backtests/` (invalid).
 
 ## Current Status
