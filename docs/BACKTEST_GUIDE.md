@@ -30,8 +30,7 @@ still applies to real terminals).
 3. Select **Expert**: `ICT_EA`.
 4. Choose the target **Symbol** and **Timeframe**:
    - `XAUUSD` on `M5`
-   - `NAS100` on `H1`
-   - `US30` on `H1`
+   - (P2: the EA executes on M5 only; NAS100/US30 H1 presets are not supported by the P2 model)
 5. Select **Every tick based on real ticks** if your broker history supports it.
 6. Set the date range to cover enough sample size for multiple kill zones and market regimes.
 7. Enable **Visual mode** if you want to inspect structure, OBs, FVGs, liquidity sweeps, and session timing.
