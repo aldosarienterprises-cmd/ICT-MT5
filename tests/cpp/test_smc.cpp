@@ -246,6 +246,9 @@ static void TestEngine(){
   // Alignment
   CHECK(Eval(sc.m5,Htf(true),Htf(false),srv,o,p)==0 && o.reason==SMC_NOT_ALIGNED,"H1 bearish -> blocked");
   CHECK(Eval(sc.m5,Htf(false),Htf(true),srv,o,p)==0 && o.reason==SMC_NOT_ALIGNED,"M15 bearish -> blocked");
+  { SSMCParams q=p; q.requireM15=false;
+    CHECK(Eval(sc.m5,Htf(false),Htf(true),srv,o,q)==1,"requireM15=false: M15 bearish allowed when H1 bullish");
+    CHECK(Eval(sc.m5,Htf(true),Htf(false),srv,o,q)==0 && o.reason==SMC_NOT_ALIGNED,"requireM15=false: H1 still mandatory"); }
   // Premium
   { Scenario x=BuildLong(98.7,99.3,100.65); CHECK(Eval(x.m5,Htf(true),Htf(true),srv,o,p)==0 && o.reason==SMC_PREMIUM,"retest close above equilibrium -> blocked"); }
   // Sessions (DST): NY+7 server 18:55 -> 12:00 NY decision -> outside

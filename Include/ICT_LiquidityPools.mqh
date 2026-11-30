@@ -58,9 +58,9 @@ bool LIQ_SweepAt(ICT_BARS(r),const int s,const int k,const int poolLookback,cons
    const double close=ICT_C(r,s,dir);
    for(int p=s-k-1;p>=0 && p>=s-poolLookback;p--)
      {
-      if(!LIQ_IsSwingLow(r,p,k,s-1,dir)) continue;
       const double level=ICT_L(r,p,dir);
-      if(!(low<level && close>level)) continue;
+      if(!(low<level && close>level)) continue;               // cheap test first
+      if(!LIQ_IsSwingLow(r,p,k,s-1,dir)) continue;
       if(!LIQ_PoolIntactBefore(r,p,s,dir)) continue;
       if(!found || level<deepest) { deepest=level; found=true; }
      }
@@ -73,7 +73,7 @@ bool LIQ_PoolTakenAt(ICT_BARS(r),const int s,const int k,const int poolLookback,
   {
    const double close=ICT_C(r,s,dir);
    for(int p=s-k-1;p>=0 && p>=s-poolLookback;p--)
-      if(LIQ_IsSwingLow(r,p,k,s-1,dir) && close<ICT_L(r,p,dir) && LIQ_PoolIntactBefore(r,p,s,dir))
+      if(close<ICT_L(r,p,dir) && LIQ_IsSwingLow(r,p,k,s-1,dir) && LIQ_PoolIntactBefore(r,p,s,dir))
          return true;
    return false;
   }

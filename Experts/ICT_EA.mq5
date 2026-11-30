@@ -47,6 +47,7 @@ input int            ICT_Lookback           = 5;          // M5 fractal strength
 input int            InpMSSLookback         = 2;          // M5 fractal strength of the swing broken by the MSS
 input int            InpM15Lookback         = 3;          // M15 structure fractal strength
 input int            InpH1Lookback          = 3;          // H1 structure fractal strength
+input bool           InpRequireM15Align     = true;       // M15 structure must match too (H1 always required)
 input int            InpPoolLookbackBars    = 288;        // M5 bars searched for intact pools (288 = 24h)
 input int            InpMSSWindowBars       = 12;         // max M5 bars sweep -> MSS
 input int            InpEntryExpiryBars     = 24;         // max M5 bars MSS -> OB retest
@@ -126,7 +127,7 @@ int OnInit()
    SMC_DefaultParams(p);
    p.kPool=ICT_Lookback; p.kMSS=InpMSSLookback; p.kM15=InpM15Lookback; p.kH1=InpH1Lookback;
    p.poolLookback=InpPoolLookbackBars; p.mssWindow=InpMSSWindowBars; p.entryExpiry=InpEntryExpiryBars;
-   p.requireFVG=InpRequireFVG; p.requireSession=ICT_UseKillZoneOnly;
+   p.requireFVG=InpRequireFVG; p.requireSession=ICT_UseKillZoneOnly; p.requireM15=InpRequireM15Align;
    p.slBufferATR=InpSLBufferATR; p.minStopATR=InpMinStopATR; p.maxStopATR=InpMaxStopATR;
    p.rr=g_rm.GetRRRatio(); p.sessionMask=mask; p.tzMode=InpServerTZ; p.fixedOffsetHours=InpServerUtcOffset;
    g_sig.Init(ICT_Symbol,&g_rm,p);

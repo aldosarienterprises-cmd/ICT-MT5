@@ -65,6 +65,7 @@ struct SSMCParams
    int    entryExpiry;    // max M5 bars from MSS to the OB retest
    bool   requireFVG;     // displacement must leave an FVG
    bool   requireSession; // false = ignore kill zones (ICT_UseKillZoneOnly=false)
+   bool   requireM15;     // true = M15 structure must also match (H1 is always required)
    double slBufferATR;    // SL beyond the sweep extreme, x ATR14(M5)
    double minStopATR;     // reject stops tighter than this x ATR
    double maxStopATR;     // reject stops wider than this x ATR
@@ -104,7 +105,7 @@ void SMC_DefaultParams(SSMCParams &p)
   {
    p.kPool=5; p.kMSS=2; p.kM15=3; p.kH1=3;
    p.poolLookback=288; p.mssWindow=12; p.entryExpiry=24;
-   p.requireFVG=true; p.requireSession=true;
+   p.requireFVG=true; p.requireSession=true; p.requireM15=true;
    p.slBufferATR=0.10; p.minStopATR=0.5; p.maxStopATR=4.0; p.rr=3.0;
    p.sessionMask=KZ_MASK_NY_OPEN|KZ_MASK_NY_CLOSE;
    p.tzMode=SERVER_TZ_NY_PLUS7; p.fixedOffsetHours=0;
@@ -246,7 +247,9 @@ int SMC_Evaluate(ICT_BARS(m5),const int n5,ICT_BARS(m15),const int n15,ICT_BARS(
    const double tpD=entryD+p.rr*stop;
    out.takeProfit=(dir>0 ? tpD : -tpD);
 
-   if(!MS_Aligned(h1,cH1,p.kH1,m15,c15,p.kM15,dir))            { out.reason=SMC_NOT_ALIGNED; return 0; }
+   const bool aligned=(p.requireM15 ? MS_Aligned(h1,cH1,p.kH1,m15,c15,p.kM15,dir)
+                                    : (cH1>=2*p.kH1+2 && MS_Trend(h1,cH1-1,p.kH1)==dir));
+   if(!aligned)                                                   { out.reason=SMC_NOT_ALIGNED; return 0; }
    if(p.requireSession && !KZ_SessionAllowed(out.session,p.sessionMask)) { out.reason=SMC_OUTSIDE_SESSION; return 0; }
    if(entryD>eqD)                                                 { out.reason=SMC_PREMIUM; return 0; }
    if(!(out.atr>0.0) || stop<p.minStopATR*out.atr || stop>p.maxStopATR*out.atr) { out.reason=SMC_STOP_RANGE; return 0; }
