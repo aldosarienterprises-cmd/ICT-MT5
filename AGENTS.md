@@ -21,15 +21,22 @@ Include/ICT_RiskManager.mqh         ← Risk and sizing engine
 Include/ICT_SignalGenerator.mqh     ← Signal aggregation engine
 Include/ICT_SafetyGuard.mqh         ← Demo-only gate, kill switch, daily cap (P0/P1)
 Include/ICT_PositionSizer.mqh       ← Spec-based 1% sizing incl. costs (P1, pure math)
-tests/run_tests.sh                  ← clang++ unit tests of the sizer (same .mqh)
+Include/ICT_Compat.mqh              ← MQL5/C++ shared helpers (P2): bar access, mirroring, fractal, ATR
+tests/run_tests.sh                  ← clang++ unit tests: sizer + SMC rules (same .mqh)
+tests/run_backtest.sh               ← real-data backtest of SMC_Evaluate + sizer (HistData XAUUSD M1)
+tests/data/fetch_histdata.sh        ← downloads data (not committed)
 ```
 
-## Audit status (2026-11-29)
+## Audit status (2026-11-30)
 
-- P0 done (branch `p0-safety-compile`): compiles 0 errors / 0 warnings; demo-only, trading off by default.
-- P1 done (branch `p1-risk-execution`): spec-based sizing incl. costs, equity daily cap, duplicate prevention. Rollback tag `P0-complete`.
-- P2 (SMC logic) NOT started — requires explicit approval.
-- Known open issues (P2): OB invalidation inverted, no sweep requirement, no M15/H4, sessions ignore DST. Python backtests in `docs/` use random outcomes.
+- P0 done (`p0-safety-compile`, tag `P0-complete`): compiles 0/0; demo-only, trading off by default.
+- P1 done (`p1-risk-execution`, tag `P1-complete`): spec-based sizing incl. costs, equity daily cap, duplicate prevention.
+- P2 done (`p2-smc-logic`, rollback tag `pre-P2`): OB invalidation fixed, mandatory sweep, H1/M15/M5 alignment,
+  DST-aware sessions, pure `SMC_Evaluate` engine, genuine-data backtest. Compiles 0/0; 1,426 + 103 checks pass.
+- P2 RESULT: XAUUSD 2018–2025 with EA defaults = 51 trades, PF 0.58, −16R. Gross PF 1.05. **No edge. Do not enable
+  order execution.** Strategy redesign / MT5 real-tick validation needed (requires approval).
+- Not yet done: P1 demo validation on IC Markets (signal-only); IC Markets server-time model (NY+7) unverified live.
+- Old Python backtests moved to `docs/legacy_backtests/` (invalid).
 
 ## Current Status
 
@@ -46,6 +53,7 @@ tests/run_tests.sh                  ← clang++ unit tests of the sizer (same .m
 - [x] BACKTEST_GUIDE.md — updated
 - [x] ICT_METHODOLOGY.md — updated
 - [x] CHANGELOG.md — updated
+- [x] P2 SMC logic (structure, OB, sweep, sessions, engine) — complete; strategy not profitable on real data
 
 ## Market-Specific Settings
 

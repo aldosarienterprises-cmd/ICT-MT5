@@ -34,8 +34,17 @@ ICT-MT5/
 │   ├── ICT_KillZones.mqh
 │   ├── ICT_PDArray.mqh
 │   ├── ICT_RiskManager.mqh
-│   └── ICT_SignalGenerator.mqh
+│   ├── ICT_SignalGenerator.mqh
+│   ├── ICT_SafetyGuard.mqh        (P0)
+│   ├── ICT_PositionSizer.mqh      (P1)
+│   └── ICT_Compat.mqh             (P2)
+├── tests/
+│   ├── run_tests.sh               (clang++ unit tests of the same .mqh files)
+│   ├── run_backtest.sh            (real-data backtest of the EA engine)
+│   └── data/fetch_histdata.sh
 ├── docs/
+│   ├── backtest_real/             (P2 results)
+│   ├── legacy_backtests/          (pre-P2, invalid)
 │   ├── BACKTEST_GUIDE.md
 │   └── ICT_METHODOLOGY.md
 └── README.md
@@ -43,17 +52,22 @@ ICT-MT5/
 
 ## Module Summary
 
-| Module | Purpose | Key Dependencies |
-|---|---|---|
-| `ICT_MarketStructure.mqh` | Detects swing highs/lows, Break of Structure, Change of Character, and higher-timeframe alignment. | Native price series functions |
-| `ICT_OrderBlocks.mqh` | Identifies bullish and bearish order blocks and tracks active, weakening, and broken zones. | `ICT_MarketStructure.mqh` |
-| `ICT_FairValueGap.mqh` | Detects 3-candle fair value gaps and tracks fill, mitigation, and widening state. | Native price series functions |
-| `ICT_LiquidityPools.mqh` | Tracks buy-side liquidity, sell-side liquidity, equal highs, equal lows, and sweep confirmations. | Native price series functions |
-| `ICT_KillZones.mqh` | Manages London and New York kill zones, session state, and one-trade-per-session behaviour. | Native time functions |
-| `ICT_PDArray.mqh` | Builds premium / discount zones, OTE windows, Fibonacci levels, and daily bias. | `ICT_MarketStructure.mqh` |
-| `ICT_RiskManager.mqh` | Handles pip sizing, lot sizing, daily loss caps, drawdown state, and trade history. | Native account and symbol info |
-| `ICT_SignalGenerator.mqh` | Combines all modules into a final buy / sell / none signal with confidence scoring. | All modules above |
-| `ICT_EA.mq5` | Main EA shell that initialises modules, filters trades, and sends orders. | All modules above |
+Since v1.05 (P2) every SMC rule is a pure function inside its module, compiled both by MetaEditor and by clang++
+for tests and backtests. Closed bars only.
+
+| Module | Purpose |
+|---|---|
+| `ICT_MarketStructure.mqh` | Close-based fractal structure (BOS / CHoCH); `MS_Aligned` = H1 + M15 in trade direction. |
+| `ICT_OrderBlocks.mqh` | OB = last opposing candle before displacement; invalid only when a close goes beyond its far edge. |
+| `ICT_FairValueGap.mqh` | 3-candle FVG; `FVG_InLeg` confirms displacement. |
+| `ICT_LiquidityPools.mqh` | Confirmed swing pools; sweep = wick beyond an intact pool + close back inside. |
+| `ICT_KillZones.mqh` | DST-aware New York time from the server clock (IC Markets NY+7 or fixed UTC); session windows. |
+| `ICT_SignalGenerator.mqh` | `SMC_Evaluate`: sweep → MSS → OB retest → discount/premium → H1/M15 → kill zone; structural SL, 3R TP. |
+| `ICT_RiskManager.mqh` | Consecutive-loss halt, ATR helper, trade history. |
+| `ICT_PositionSizer.mqh` | 1% sizing from the broker contract spec incl. spread, slippage, commission. |
+| `ICT_SafetyGuard.mqh` | Demo-only gate, signal-only default, kill switch, 2% daily cap, trades/day. |
+| `ICT_PDArray.mqh` | Legacy, not compiled into the EA since P2. |
+| `ICT_EA.mq5` | Evaluates once per closed M5 bar and routes signals through the safety + sizing path. |
 
 ## Installation
 
@@ -65,8 +79,9 @@ ICT-MT5/
    - `.mqh` files into `MQL5/Include/`
    - `ICT_EA.mq5` into `MQL5/Experts/`
 3. Restart MetaTrader 5.
-4. Open `ICT_EA` from Navigator and attach it to the chart.
-5. Enable Algo Trading and confirm the input settings.
+4. Attach `ICT_EA` to an **XAUUSD M5** chart on a **demo** account (the EA refuses live accounts).
+5. Default is **signal-only** (`InpEnableDemoTrading=false`). Follow `docs/DEMO_VALIDATION_P1.md`.
+   Do not enable order sending: the P2 real-data backtest shows no edge (see below).
 
 ## Recommended Usage
 
@@ -91,23 +106,37 @@ Run the EA on a VPS or a stable terminal if you want consistent session coverage
 | `InpCommissionPerLotSide` | `3.50` | Commission per lot per side, account currency (0 for Standard accounts). |
 | `InpSlippagePoints` | `30` | Estimated adverse slippage per fill (points); also the order deviation. |
 | `InpMaxSpreadPoints` | `50` | Trades are rejected when the spread is wider. |
-| `ICT_Lookback` | `5` | Swing / liquidity lookback for structure detection. |
-| `ICT_UseLondonKZ` | `true` | Enables London kill zone logic. |
-| `ICT_UseNYKZ` | `true` | Enables New York kill zone logic. |
-| `ICT_UseHigherTFFilter` | `true` | Requires higher-timeframe structure alignment. |
-| `ICT_MinConfidence` | `60` | Minimum signal confidence needed before entry. |
+| `InpServerTZ` | `SERVER_TZ_NY_PLUS7` | Server clock model (IC Markets = NY+7). Live clock is cross-checked. |
+| `InpServerUtcOffset` | `0` | Only for `SERVER_TZ_FIXED_UTC`. |
+| `ICT_UseLondonKZ` | `false` | London 03:00–05:00 NY. |
+| `ICT_UseNYKZ` | `true` | NY open 07:00–10:00 and NY close 15:00–17:00 NY time. |
 | `ICT_UseKillZoneOnly` | `true` | Hard session filter for entries. |
+| `ICT_Lookback` | `5` | M5 fractal strength for liquidity pools. |
+| `InpMSSLookback` | `2` | M5 fractal strength of the swing broken by the MSS. |
+| `InpM15Lookback` / `InpH1Lookback` | `3` / `3` | Structure fractal strength on M15 / H1. |
+| `InpRequireM15Align` | `true` | M15 must agree with H1 (H1 always required). |
+| `InpPoolLookbackBars` | `288` | M5 bars searched for intact pools. |
+| `InpMSSWindowBars` / `InpEntryExpiryBars` | `12` / `24` | Max bars sweep→MSS / MSS→retest. |
+| `InpRequireFVG` | `true` | Displacement must leave an FVG. |
+| `InpSLBufferATR` | `0.10` | SL beyond the sweep extreme, × ATR14(M5). |
+| `InpMinStopATR` / `InpMaxStopATR` | `0.5` / `4.0` | Allowed stop range, × ATR. |
 | `ICT_DebugMode` | `true` | Prints diagnostic status to the terminal. |
 
 ## Backtesting Workflow
 
-1. Open **MetaTrader 5 → Strategy Tester**.
-2. Select `ICT_EA` as the expert.
-3. Use a high-quality history source and tick data where possible.
-4. Test the exact symbol / timeframe pair you intend to trade.
-5. Review trade logs, session behaviour, and drawdown behaviour.
+**Genuine-data backtest of the EA engine (P2):**
 
-Detailed backtest guidance lives in `docs/BACKTEST_GUIDE.md`.
+```bash
+tests/data/fetch_histdata.sh 2018 2019 2020 2021 2022 2023 2024 2025   # HistData XAUUSD M1
+tests/run_backtest.sh                                                   # -> docs/backtest_real/SUMMARY.md
+```
+
+Result with EA defaults, XAUUSD 2018–2025: **51 trades, 21.6% win rate, PF 0.58, −16.1 R, max DD 16.3%.**
+Gross of costs, PF is 1.05. The strategy has **no demonstrated edge**. Earlier figures (+137%, R500 → R1,186)
+came from invalid scripts, now in `docs/legacy_backtests/`.
+
+MT5 Strategy Tester ("every tick based on real ticks" on the IC Markets demo feed) is still required as the
+broker-specific check. See `docs/BACKTEST_GUIDE.md`.
 
 ## Roadmap
 

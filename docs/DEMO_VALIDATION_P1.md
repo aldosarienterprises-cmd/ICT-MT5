@@ -1,5 +1,16 @@
 # P1 Demo Validation — IC Markets XAUUSD (signal-only)
 
+> **P2 addendum (v1.05, branch `p2-smc-logic`).** The procedure is unchanged, with these differences:
+> - Copy **11** include files (adds `ICT_Compat.mqh`). `ICT_PDArray.mqh` is copied but no longer compiled in.
+> - Inputs `ICT_MinConfidence` and `ICT_UseHigherTFFilter` are gone. Keep `InpServerTZ=SERVER_TZ_NY_PLUS7`.
+> - New init lines: `[ICT_EA] P2 model: ...` and `[ICT_EA] CLOCK OK: server-UTC actual=+2.00h expected=+2.00h (model=NY+7)`.
+>   **If you see `CLOCK MISMATCH`, report it.** It means IC Markets' server time differs from the NY+7 model, and
+>   signals are blocked until it is fixed.
+> - Status lines are printed once per closed M5 bar inside a kill zone, or when a setup completes:
+>   `[ICT_EA] bar=... NY=... kz=NY_OPEN(allowed) signal=... | <reason>`.
+> - `SIZING` lines: the stop sits beyond the sweep (not ATR-based), so `tp − entry ≈ 3 × (entry − sl)` still holds.
+>   Expect few signals: about 6 per year in the 2018–2025 backtest.
+
 **Build:** v1.04, commit `3aacddd`, tag `P1-complete`, branch `p1-risk-execution`
 **Mode:** signal-only. `InpEnableDemoTrading=false`. No orders are sent at any step.
 **Rollback points:** `P1-complete` (3aacddd) → `P0-complete` (d168d16) → `pre-P0-backup` (e1d1a80) + folder `~/Documents/ICT-MT5-backup-pre-P0-20261129/`

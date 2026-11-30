@@ -1,0 +1,56 @@
+﻿
+
+MQL5/Experts/ICT_EA.mq5 : information: compiling MQL5/Experts/ICT_EA.mq5
+MQL5/Experts/ICT_EA.mq5 : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\Trade\Trade.mqh
+Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\Trade\Trade.mqh : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\Object.mqh
+Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\Object.mqh : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\StdLibErr.mqh
+Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\Trade\Trade.mqh : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\Trade\OrderInfo.mqh
+Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\Trade\Trade.mqh : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\Trade\HistoryOrderInfo.mqh
+Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\Trade\Trade.mqh : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\Trade\PositionInfo.mqh
+Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\Trade\Trade.mqh : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\Trade\DealInfo.mqh
+MQL5/Experts/ICT_EA.mq5 : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_SafetyGuard.mqh
+MQL5/Experts/ICT_EA.mq5 : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_PositionSizer.mqh
+MQL5/Experts/ICT_EA.mq5 : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_RiskManager.mqh
+MQL5/Experts/ICT_EA.mq5 : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_SignalGenerator.mqh
+Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_SignalGenerator.mqh : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_Compat.mqh
+Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_SignalGenerator.mqh : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_KillZones.mqh
+Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_SignalGenerator.mqh : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_OrderBlocks.mqh
+Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_OrderBlocks.mqh : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_MarketStructure.mqh
+Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_SignalGenerator.mqh : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_LiquidityPools.mqh
+Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_SignalGenerator.mqh : information: including Z:\private\tmp\claude-501\-Users-ahmadaldosari-Documents-ICT-MT5\ffb6e503-0323-4206-8a2a-47683e1901f8\scratchpad\stage_stepF2\MQL5\Include\ICT_FairValueGap.mqh
+ : information: generating code
+ : information: generating code 3%
+ : information: generating code 6%
+ : information: generating code 9%
+ : information: generating code 12%
+ : information: generating code 15%
+ : information: generating code 18%
+ : information: generating code 21%
+ : information: generating code 24%
+ : information: generating code 27%
+ : information: generating code 30%
+ : information: generating code 33%
+ : information: generating code 36%
+ : information: generating code 39%
+ : information: generating code 42%
+ : information: generating code 45%
+ : information: generating code 48%
+ : information: generating code 51%
+ : information: generating code 54%
+ : information: generating code 57%
+ : information: generating code 60%
+ : information: generating code 63%
+ : information: generating code 66%
+ : information: generating code 69%
+ : information: generating code 72%
+ : information: generating code 75%
+ : information: generating code 78%
+ : information: generating code 81%
+ : information: generating code 84%
+ : information: generating code 87%
+ : information: generating code 90%
+ : information: generating code 93%
+ : information: generating code 95%
+ : information: generating code 100%
+ : information: code generated
+Result: 0 errors, 0 warnings, 1514 ms elapsed, cpu='X64 Regular'

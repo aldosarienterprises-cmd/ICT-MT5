@@ -1,6 +1,27 @@
 # Backtest Guide
 
-This guide explains how to validate `ICT_EA.mq5` in the MetaTrader 5 Strategy Tester.
+## 0) P2 genuine-data harness (run this first)
+
+`tests/run_backtest.sh` compiles `SMC_Evaluate` (`Include/ICT_SignalGenerator.mqh`) and `ICT_PositionSizer.mqh`
+from the same source files the EA compiles, and replays them on HistData XAUUSD M1 history.
+
+- Data: `tests/data/fetch_histdata.sh <years>`. BID prices, New York local time with DST (verified against
+  Yahoo GC=F UTC data: summer return correlation 0.93 under NY-local vs 0.00 under fixed EST). The server
+  clock is modelled as IC Markets (NY+7).
+- Execution: decision on the M5 close, entry at the next M5 open. Spread $0.25, slippage $0.30 per fill,
+  commission $3.50/lot/side. SL/TP walked on M1 bars, SL first when one bar touches both. Gaps fill at the open.
+- EA rules: 1% sizing, 2% daily cap including floating loss, 3 trades/day, one position at a time, one order
+  per setup, 5-loss halt.
+- Limits: BID-only feed (fixed spread assumed), no swap, HistData ≠ IC Markets feed. Confirm on the MT5
+  Strategy Tester with IC Markets real ticks.
+
+Results are in `docs/backtest_real/SUMMARY.md`. Parameters are the EA defaults, fixed before results were seen.
+
+---
+
+The rest of this guide explains how to validate `ICT_EA.mq5` in the MetaTrader 5 Strategy Tester.
+Note: in the tester, orders require `InpEnableDemoTrading=true` (the tester is simulated; the demo-only gate
+still applies to real terminals).
 
 ## 1) How to run the Strategy Tester
 
@@ -67,7 +88,7 @@ A high win rate by itself is not enough. A system can win often and still lose m
 - Confirm the EA respects `ICT_MaxDailyLoss`
 - Confirm the EA stops after the configured number of trades
 - Confirm kill-zone filtering works as expected
-- Confirm the confidence threshold blocks weak setups
+- Confirm every trade follows a sweep → MSS → OB retest (debug log shows the setup)
 - Confirm results are still acceptable when commission and spread are included
 - Compare performance across at least two symbols before calling it robust
 
