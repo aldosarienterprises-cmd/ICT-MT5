@@ -5,10 +5,85 @@ Description: Identifies buy-side liquidity, sell-side liquidity, equal highs, an
 Author: Malibongwe Ndhlovu
 Supervisor: Malibongwe Ndhlovu
 Date: 2026-05-18
-Dependencies: Native MQL5 price series functions and symbol information functions.
+Changes:
+  - v1.05 (P2): mandatory sweep support.
+      * Old: no rule required a sweep (BuyRule6 only checked that some pool sat within ~$0.50 of
+        price; every new pool starts at strength 5). Sweep detection mixed the live bid with the
+        previous close, swing tests compared against the still-forming bar 0 (repaint), pools
+        broken by a close were never retired, and "equal highs" compared a swing to its own
+        lower neighbours.
+      * New pure rules (LIQ_*): a pool is a fractal swing confirmed only k bars later (no
+        lookahead). It is intact until a closed bar trades through it. A SWEEP is a closed bar
+        whose wick goes beyond an intact pool and whose close returns inside it. A close beyond
+        the pool means the pool was TAKEN (breakout), not swept.
+      * Pure functions compile in MQL5 and C++ (tests/cpp/test_smc.cpp).
+Dependencies: ICT_Compat.mqh and native MQL5 price series functions.
 */
 #ifndef ICT_LIQUIDITY_POOLS_MQH
 #define ICT_LIQUIDITY_POOLS_MQH
+
+#include "ICT_Compat.mqh"
+
+// =====================================================================
+// PURE LIQUIDITY RULES (MQL5 + C++). Bars oldest-first, CLOSED bars only.
+// dir=+1: sell-side liquidity (swing LOWS) swept before a LONG.
+// dir=-1: buy-side liquidity (swing HIGHS) swept before a SHORT (bars mirrored).
+// =====================================================================
+
+// Fractal swing low (mirrored: swing high) at bar p, strength k. Requires k CLOSED bars on the
+// right (p+k <= lastBar): a swing is never known before it is confirmed.
+bool LIQ_IsSwingLow(ICT_BARS(r),const int p,const int k,const int lastBar,const int dir)
+  {
+   if(p-k<0 || p+k>lastBar) return false;
+   const double low=ICT_L(r,p,dir);
+   for(int j=1;j<=k;j++)
+      if(ICT_L(r,p-j,dir)<=low || ICT_L(r,p+j,dir)<=low)
+         return false;
+   return true;
+  }
+
+// Pool at swing p is intact going into bar s if no bar in (p, s) traded below its level.
+bool LIQ_PoolIntactBefore(ICT_BARS(r),const int p,const int s,const int dir)
+  {
+   const double level=ICT_L(r,p,dir);
+   for(int i=p+1;i<s;i++)
+      if(ICT_L(r,i,dir)<level)
+         return false;
+   return true;
+  }
+
+// SWEEP at closed bar s: wick below an intact, confirmed pool (confirmed at p+k <= s-1) and
+// close back above it. Pools are searched within `poolLookback` bars. Returns true and the
+// deepest swept pool level (real price) in poolLevel.
+bool LIQ_SweepAt(ICT_BARS(r),const int s,const int k,const int poolLookback,const int dir,double &poolLevel)
+  {
+   bool found=false;
+   double deepest=0.0;
+   const double low=ICT_L(r,s,dir);
+   const double close=ICT_C(r,s,dir);
+   for(int p=s-k-1;p>=0 && p>=s-poolLookback;p--)
+     {
+      if(!LIQ_IsSwingLow(r,p,k,s-1,dir)) continue;
+      const double level=ICT_L(r,p,dir);
+      if(!(low<level && close>level)) continue;
+      if(!LIQ_PoolIntactBefore(r,p,s,dir)) continue;
+      if(!found || level<deepest) { deepest=level; found=true; }
+     }
+   if(found) poolLevel=(dir>0 ? deepest : -deepest);
+   return found;
+  }
+
+// Pool TAKEN (not swept) at bar s: a close beyond an intact pool.
+bool LIQ_PoolTakenAt(ICT_BARS(r),const int s,const int k,const int poolLookback,const int dir)
+  {
+   const double close=ICT_C(r,s,dir);
+   for(int p=s-k-1;p>=0 && p>=s-poolLookback;p--)
+      if(LIQ_IsSwingLow(r,p,k,s-1,dir) && close<ICT_L(r,p,dir) && LIQ_PoolIntactBefore(r,p,s,dir))
+         return true;
+   return false;
+  }
+
+#ifdef __MQL5__
 
 enum ENUM_LIQ_TYPE
   {
@@ -50,123 +125,46 @@ private:
    SLiquidityPool  m_pools[];
    datetime        m_lastBarTime;
 
-   bool IsSwingHigh(const int index,const int lookback) const
+   // P2: pools are rebuilt from CLOSED bars with the pure rules each new bar.
+   void Rebuild()
      {
-      const int bars=iBars(m_symbol,m_timeframe);
-      if(index<lookback || index>=bars-lookback) return false;
-      const double high=iHigh(m_symbol,m_timeframe,index);
-      for(int i=1;i<=lookback;i++)
-         if(iHigh(m_symbol,m_timeframe,index-i)>=high || iHigh(m_symbol,m_timeframe,index+i)>=high)
-            return false;
-      return true;
-     }
-
-   bool IsSwingLow(const int index,const int lookback) const
-     {
-      const int bars=iBars(m_symbol,m_timeframe);
-      if(index<lookback || index>=bars-lookback) return false;
-      const double low=iLow(m_symbol,m_timeframe,index);
-      for(int i=1;i<=lookback;i++)
-         if(iLow(m_symbol,m_timeframe,index-i)<=low || iLow(m_symbol,m_timeframe,index+i)<=low)
-            return false;
-      return true;
-     }
-
-   bool IsEqualHigh(const int index,const int lookback,const double tolerance) const
-     {
-      const double high=iHigh(m_symbol,m_timeframe,index);
-      for(int i=index-1;i>=MathMax(0,index-lookback);i--)
-         if(MathAbs(high-iHigh(m_symbol,m_timeframe,i))<=tolerance)
-            return true;
-      return false;
-     }
-
-   bool IsEqualLow(const int index,const int lookback,const double tolerance) const
-     {
-      const double low=iLow(m_symbol,m_timeframe,index);
-      for(int i=index-1;i>=MathMax(0,index-lookback);i--)
-         if(MathAbs(low-iLow(m_symbol,m_timeframe,i))<=tolerance)
-            return true;
-      return false;
-     }
-
-   int FindPoolIndex(const double price,const ENUM_LIQ_TYPE type) const
-     {
-      for(int i=0;i<ArraySize(m_pools);i++)
-         if(m_pools[i].type==type && MathAbs(m_pools[i].price-price)<=m_tolerancePoints*_Point)
-            return i;
-      return -1;
-     }
-
-   void AddOrUpdatePool(const double price,const ENUM_LIQ_TYPE type,const int barIndex)
-     {
-      const int idx=FindPoolIndex(price,type);
-      if(idx>=0)
+      MqlRates rates[];
+      const int want=m_lookback*16+m_lookback*2+5;
+      const int n=CopyRates(m_symbol,m_timeframe,1,want,rates);
+      ArrayResize(m_pools,0);
+      if(n<m_lookback*2+3) return;
+      const int last=n-1;
+      for(int dir=-1;dir<=1;dir+=2)
         {
-         m_pools[idx].touches++;
-         m_pools[idx].strength=MathMin(10,m_pools[idx].strength+1);
-         return;
-        }
-
-      SLiquidityPool pool;
-      pool.price=price;
-      pool.type=type;
-      pool.strength=5;
-      pool.barIndex=barIndex;
-      pool.time=iTime(m_symbol,m_timeframe,barIndex);
-      pool.touches=1;
-      pool.isSwept=false;
-      pool.sweepVolume=0.0;
-      pool.state=SWEEP_NONE;
-      pool.mitigated=false;
-      const int size=ArraySize(m_pools);
-      ArrayResize(m_pools,size+1);
-      m_pools[size]=pool;
-      while(ArraySize(m_pools)>m_maxPools)
-        {
-         for(int i=0;i<ArraySize(m_pools)-1;i++) m_pools[i]=m_pools[i+1];
-         ArrayResize(m_pools,ArraySize(m_pools)-1);
-        }
-     }
-
-   ENUM_SWEEP_STATE DetectSweepForPool(const SLiquidityPool &pool,const double bid,const double closePrice) const
-     {
-      const double sweepAllowance=MathMax(_Point*m_tolerancePoints,MathAbs(pool.price)*0.0001);
-      if((pool.type==LIQ_BSL || pool.type==LIQ_EQH) && bid>pool.price+sweepAllowance && closePrice<pool.price)
-         return SWEEP_CONFIRMED;
-      if((pool.type==LIQ_SSL || pool.type==LIQ_EQL) && bid<pool.price-sweepAllowance && closePrice>pool.price)
-         return SWEEP_CONFIRMED;
-      if((pool.type==LIQ_BSL || pool.type==LIQ_EQH) && bid>pool.price+sweepAllowance*0.5)
-         return SWEEP_DETECTED;
-      if((pool.type==LIQ_SSL || pool.type==LIQ_EQL) && bid<pool.price-sweepAllowance*0.5)
-         return SWEEP_DETECTED;
-      return SWEEP_NONE;
-     }
-
-   void UpdatePools()
-     {
-      const double bid=SymbolInfoDouble(m_symbol,SYMBOL_BID);
-      const double closePrice=iClose(m_symbol,m_timeframe,1);
-      for(int i=0;i<ArraySize(m_pools);i++)
-        {
-         // P0: MQL5 forbids local reference variables; index the array directly (logic unchanged).
-         if(m_pools[i].isSwept)
+         for(int p=last-m_lookback;p>=MathMax(m_lookback,last-m_lookback*16);p--)
            {
-            if(MathAbs(closePrice-m_pools[i].price)<=_Point*m_tolerancePoints)
-               m_pools[i].mitigated=true;
-            continue;
-           }
-
-         const ENUM_SWEEP_STATE sweep=DetectSweepForPool(m_pools[i],bid,closePrice);
-         if(sweep==SWEEP_CONFIRMED)
-           {
-            m_pools[i].state=SWEEP_CONFIRMED;
-            m_pools[i].isSwept=true;
-            m_pools[i].sweepVolume=(double)iVolume(m_symbol,m_timeframe,1);
-           }
-         else if(sweep==SWEEP_DETECTED)
-           {
-            m_pools[i].state=SWEEP_DETECTED;
+            if(!LIQ_IsSwingLow(rates,p,m_lookback,last,dir)) continue;
+            SLiquidityPool pool;
+            pool.price=(dir>0 ? rates[p].low : rates[p].high);
+            pool.type=(dir>0 ? LIQ_SSL : LIQ_BSL);
+            pool.strength=5;
+            pool.barIndex=n-p;                 // shift
+            pool.time=rates[p].time;
+            pool.touches=1;
+            pool.isSwept=false;
+            pool.sweepVolume=0.0;
+            pool.state=SWEEP_NONE;
+            pool.mitigated=false;
+            for(int s=p+m_lookback+1;s<=last;s++)
+              {
+               if(!LIQ_PoolIntactBefore(rates,p,s,dir)) break;
+               const double lvl=ICT_L(rates,p,dir);
+               if(ICT_L(rates,s,dir)<lvl)
+                 {
+                  if(ICT_C(rates,s,dir)>lvl) { pool.isSwept=true; pool.state=SWEEP_CONFIRMED; pool.sweepVolume=(double)rates[s].tick_volume; }
+                  else pool.mitigated=true;    // taken by a close: breakout, not a sweep
+                  break;
+                 }
+              }
+            const int size=ArraySize(m_pools);
+            if(size>=m_maxPools) break;
+            ArrayResize(m_pools,size+1);
+            m_pools[size]=pool;
            }
         }
      }
@@ -194,28 +192,9 @@ public:
    void Refresh()
      {
       const datetime barTime=iTime(m_symbol,m_timeframe,0);
-      if(barTime==0) return;
-      if(barTime!=m_lastBarTime)
-        {
-         m_lastBarTime=barTime;
-         const int bars=iBars(m_symbol,m_timeframe);
-         const int limit=MathMin(bars-m_lookback-1,m_lookback*8);
-         for(int i=m_lookback;i<=limit;i++)
-           {
-            const double tol=MathMax(_Point*10.0,SymbolInfoDouble(m_symbol,SYMBOL_POINT)*20.0);
-            if(IsSwingHigh(i,m_lookback))
-              {
-               const double price=iHigh(m_symbol,m_timeframe,i);
-               AddOrUpdatePool(price,IsEqualHigh(i,m_lookback*2,tol) ? LIQ_EQH : LIQ_BSL,i);
-              }
-            if(IsSwingLow(i,m_lookback))
-              {
-               const double price=iLow(m_symbol,m_timeframe,i);
-               AddOrUpdatePool(price,IsEqualLow(i,m_lookback*2,tol) ? LIQ_EQL : LIQ_SSL,i);
-              }
-           }
-        }
-      UpdatePools();
+      if(barTime==0 || barTime==m_lastBarTime) return;
+      m_lastBarTime=barTime;
+      Rebuild();
      }
 
    bool GetNearestBSL(const double price,SLiquidityPool &pool) const
@@ -224,7 +203,7 @@ public:
       bool found=false;
       for(int i=0;i<ArraySize(m_pools);i++)
         {
-         if(m_pools[i].isSwept) continue;
+         if(m_pools[i].isSwept || m_pools[i].mitigated) continue;
          if(m_pools[i].type!=LIQ_BSL && m_pools[i].type!=LIQ_EQH) continue;
          if(m_pools[i].price<price) continue;
          const double dist=m_pools[i].price-price;
@@ -244,7 +223,7 @@ public:
       bool found=false;
       for(int i=0;i<ArraySize(m_pools);i++)
         {
-         if(m_pools[i].isSwept) continue;
+         if(m_pools[i].isSwept || m_pools[i].mitigated) continue;
          if(m_pools[i].type!=LIQ_SSL && m_pools[i].type!=LIQ_EQL) continue;
          if(m_pools[i].price>price) continue;
          const double dist=price-m_pools[i].price;
@@ -289,5 +268,6 @@ public:
       return count;
      }
   };
+#endif // __MQL5__
 
 #endif

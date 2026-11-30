@@ -6,6 +6,7 @@
 #include "mql5_shim.h"
 #include "../../Include/ICT_KillZones.mqh"
 #include "../../Include/ICT_OrderBlocks.mqh"
+#include "../../Include/ICT_LiquidityPools.mqh"
 
 static int g_pass=0, g_fail=0;
 #define CHECK(cond,msg) do{ if(cond){g_pass++;} else {g_fail++; std::printf("  FAIL: %s (line %d)\n",msg,__LINE__);} }while(0)
@@ -117,8 +118,39 @@ static void TestOrderBlocks(){
   CHECK(ICT_H(m.data(),2,-1)==b[2].high && ICT_L(m.data(),2,-1)==b[2].low,"mirror accessor identity");
 }
 
+// V-shaped swing low at index 3 (low 95), strength k=2, then flat bars above it.
+static Bars SwingLowSeries(){
+  return {B(100,100.5,99,99.5),B(99.5,99.8,97,97.5),B(97.5,97.8,96,96.2),B(96.2,96.5,95,96),
+          B(96,97.5,95.8,97.2),B(97.2,98.6,97,98.4),B(98.4,99,97.8,98.6),B(98.6,99.2,98,98.8)};
+}
+static void TestLiquidity(){
+  std::printf("[liquidity sweep]\n");
+  Bars b=SwingLowSeries(); int n=(int)b.size(); double lvl=0;
+  CHECK(LIQ_IsSwingLow(b.data(),3,2,n-1,+1),"swing low confirmed");
+  CHECK(!LIQ_IsSwingLow(b.data(),3,2,4,+1),"not confirmed with only 1 bar on the right (no lookahead)");
+  // sweep: wick to 94.6 (< 95) and close 96.4 (> 95)
+  Bars s1=b; s1.push_back(B(98.8,99,94.6,96.4)); int e=(int)s1.size()-1;
+  CHECK(LIQ_SweepAt(s1.data(),e,2,50,+1,lvl) && lvl==95.0,"wick through + close back = SWEEP of SSL 95");
+  CHECK(!LIQ_PoolTakenAt(s1.data(),e,2,50,+1),"sweep is not a breakout");
+  // breakout: close 94.8 (< 95) -> not a sweep, pool taken
+  Bars s2=b; s2.push_back(B(98.8,99,94.5,94.8)); e=(int)s2.size()-1;
+  CHECK(!LIQ_SweepAt(s2.data(),e,2,50,+1,lvl),"close beyond pool is NOT a sweep");
+  CHECK(LIQ_PoolTakenAt(s2.data(),e,2,50,+1),"close beyond pool = taken");
+  // already-taken pool cannot be swept later
+  Bars s3=s2; s3.push_back(B(94.8,96,94.4,95.5)); e=(int)s3.size()-1;
+  CHECK(!LIQ_SweepAt(s3.data(),e,2,50,+1,lvl),"pool broken earlier is not intact -> no sweep");
+  // sweep of a pool that is outside lookback is ignored
+  CHECK(!LIQ_SweepAt(s1.data(),(int)s1.size()-1,2,3,+1,lvl),"pool beyond lookback ignored");
+  // touching exactly the level (no penetration) is not a sweep
+  Bars s4=b; s4.push_back(B(98.8,99,95.0,96.4)); e=(int)s4.size()-1;
+  CHECK(!LIQ_SweepAt(s4.data(),e,2,50,+1,lvl),"equal low touch without penetration is not a sweep");
+  // Mirror -> buy-side sweep before a short, level reported as a real price (+95 mirrored = -95 -> 95 high)
+  Bars m=Mirror(s1); e=(int)m.size()-1;
+  CHECK(LIQ_SweepAt(m.data(),e,2,50,-1,lvl) && lvl==-95.0,"BSL sweep mirrored (level as real price)");
+}
+
 int main(){
-  TestCalendar(); TestDST(); TestServerModels(); TestSessions(); TestOrderBlocks();
+  TestCalendar(); TestDST(); TestServerModels(); TestSessions(); TestOrderBlocks(); TestLiquidity();
   std::printf("\nSMC RESULT: %d passed, %d failed\n",g_pass,g_fail);
   return g_fail==0?0:1;
 }
