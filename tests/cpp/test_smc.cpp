@@ -5,9 +5,15 @@
 #include <vector>
 #include "mql5_shim.h"
 #include "../../Include/ICT_KillZones.mqh"
+#include "../../Include/ICT_OrderBlocks.mqh"
 
 static int g_pass=0, g_fail=0;
 #define CHECK(cond,msg) do{ if(cond){g_pass++;} else {g_fail++; std::printf("  FAIL: %s (line %d)\n",msg,__LINE__);} }while(0)
+
+// ---- bar builders ----
+typedef std::vector<MqlRates> Bars;
+static MqlRates B(double o,double h,double l,double c){ MqlRates r; r.time=0; r.open=o; r.high=h; r.low=l; r.close=c; r.tick_volume=1; r.spread=0; r.real_volume=0; return r; }
+static Bars Mirror(const Bars &in){ Bars out=in; for(auto &r:out){ double h=r.high,l=r.low; r.open=-r.open; r.close=-r.close; r.high=-l; r.low=-h; } return out; }
 
 static long UTC(int y,int mo,int d,int h,int mi){ return ICT_DaysFromCivil(y,mo,d)*86400L+h*3600L+mi*60L; }
 static int  HourOf(long t){ return ICT_MinuteOfDay(t)/60; }
@@ -81,8 +87,38 @@ static void TestSessions(){
   CHECK(KZ_SessionAtNY(u-5*3600)==SESSION_NONE,"old fixed UTC-5 logic would miss it");
 }
 
+static void TestOrderBlocks(){
+  std::printf("[order blocks]\n");
+  // idx: 0 up,1 up,2 DOWN (OB 100-102 range: h=102,l=99),3 displacement up (close 104>102),4 up,5 up away
+  Bars b={B(98,99,97.5,99),B(99,100,98.5,100),B(101,102,99,99.5),B(99.5,104.5,99.4,104),B(104,106,103.8,105.5),B(105.5,108,105,107.5)};
+  int n=(int)b.size();
+  CHECK(OB_FindLastOpposingCandle(b.data(),0,2,+1)==2,"bull OB = last down candle before displacement");
+  CHECK(OB_DisplacementBar(b.data(),2,n-1,3,+1)==3,"displacement close above OB high");
+  // REGRESSION (v1.02 defect): price far ABOVE a bullish OB must NOT invalidate it.
+  CHECK(!OB_IsInvalidated(b.data(),2,n-1,+1),"bull OB stays valid while price moves up/away");
+  CHECK(OB_FirstTouch(b.data(),2,4,n-1,+1)==-1,"no retest yet");
+  // retest: wick into zone down to 99.2 (below OB high 102, above low 99), closes 101 -> touch, still valid
+  b.push_back(B(107,107.2,99.2,101)); n=(int)b.size();
+  CHECK(OB_FirstTouch(b.data(),2,4,n-1,+1)==n-1,"retest bar detected");
+  CHECK(!OB_IsInvalidated(b.data(),2,n-1,+1),"close inside zone keeps OB valid");
+  // wick BELOW OB low without closing below: still valid
+  b.push_back(B(101,101.5,98.0,100.2)); n=(int)b.size();
+  CHECK(!OB_IsInvalidated(b.data(),2,n-1,+1),"wick below low, close above: valid");
+  // close below OB low -> invalid
+  b.push_back(B(100.2,100.4,98.3,98.9)); n=(int)b.size();
+  CHECK(OB_IsInvalidated(b.data(),2,n-1,+1),"close below OB low invalidates bull OB");
+  // Mirror: identical sequence reflected = bearish OB, same answers
+  Bars m=Mirror(b); int k=(int)m.size();
+  CHECK(OB_FindLastOpposingCandle(m.data(),0,2,-1)==2,"bear OB mirrored");
+  CHECK(!OB_IsInvalidated(m.data(),2,5,-1),"bear OB stays valid while price moves down/away");
+  CHECK(!OB_IsInvalidated(m.data(),2,k-2,-1),"bear: wick above high, close below: valid");
+  CHECK(OB_IsInvalidated(m.data(),2,k-1,-1),"bear: close above OB high invalidates");
+  // Mirrored accessors agree with explicit bearish reading
+  CHECK(ICT_H(m.data(),2,-1)==b[2].high && ICT_L(m.data(),2,-1)==b[2].low,"mirror accessor identity");
+}
+
 int main(){
-  TestCalendar(); TestDST(); TestServerModels(); TestSessions();
+  TestCalendar(); TestDST(); TestServerModels(); TestSessions(); TestOrderBlocks();
   std::printf("\nSMC RESULT: %d passed, %d failed\n",g_pass,g_fail);
   return g_fail==0?0:1;
 }

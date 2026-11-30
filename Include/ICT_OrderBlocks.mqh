@@ -5,11 +5,76 @@ Description: Detects bullish and bearish order blocks from displacement and stru
 Author: Malibongwe Ndhlovu
 Supervisor: Malibongwe Ndhlovu
 Date: 2026-05-18
-Dependencies: ICT_MarketStructure.mqh and native MQL5 price series / symbol functions.
+Changes:
+  - v1.05 (P2): invalidation fixed.
+      * Old: a bullish OB became BROKEN when price traded ABOVE its high (the intended direction),
+        so every OB was destroyed by its own displacement and could never be retested; bearish
+        mirrored. Invalidation used the live mid price, so a wick could kill a zone.
+      * New (OB_IsInvalidated): an OB is invalid only when a CLOSED bar CLOSES beyond its far
+        edge (bull: close < low, bear: close > high). Moving away never invalidates.
+      * Creation no longer fires on "last structure event" alone; it needs a real displacement
+        (a later closed bar closes beyond the OB candle's far side) and uses closed bars only.
+      * Pure functions compile in MQL5 and C++ (tests/cpp/test_smc.cpp).
+Dependencies: ICT_Compat.mqh, ICT_MarketStructure.mqh and native MQL5 price series functions.
 */
 #ifndef ICT_ORDER_BLOCKS_MQH
 #define ICT_ORDER_BLOCKS_MQH
 
+#include "ICT_Compat.mqh"
+
+// =====================================================================
+// PURE ORDER-BLOCK RULES (MQL5 + C++). Bars oldest-first; all indices are CLOSED bars.
+// `dir` = +1 bullish OB, -1 bearish OB (bars read mirrored, see ICT_Compat.mqh).
+// =====================================================================
+
+// Bullish OB = last DOWN-close candle in [fromBar, toBar] before the up-displacement
+// (mirrored: bearish OB = last UP-close candle). Returns the bar index or -1.
+int OB_FindLastOpposingCandle(ICT_BARS(r),const int fromBar,const int toBar,const int dir)
+  {
+   for(int i=toBar;i>=fromBar && i>=0;i--)
+      if(ICT_C(r,i,dir)<ICT_O(r,i,dir))
+         return i;
+   return -1;
+  }
+
+// Zone edges in mirrored space: zoneHi = near edge (where price returns first), zoneLo = far edge.
+double OB_NearEdge(ICT_BARS(r),const int obBar,const int dir) { return ICT_H(r,obBar,dir); }
+double OB_FarEdge(ICT_BARS(r),const int obBar,const int dir)  { return ICT_L(r,obBar,dir); }
+
+// P2 FIX: invalid once any closed bar in (obBar, lastBar] CLOSES beyond the far edge.
+// Bull: close < OB low. Bear: close > OB high. Trading through with a wick, or moving
+// away in the trade direction, does NOT invalidate.
+bool OB_IsInvalidated(ICT_BARS(r),const int obBar,const int lastBar,const int dir)
+  {
+   const double far=OB_FarEdge(r,obBar,dir);
+   for(int i=obBar+1;i<=lastBar;i++)
+      if(ICT_C(r,i,dir)<far)
+         return true;
+   return false;
+  }
+
+// First bar in [fromBar, lastBar] that trades back into the zone (bull: low <= OB high). -1 if none.
+int OB_FirstTouch(ICT_BARS(r),const int obBar,const int fromBar,const int lastBar,const int dir)
+  {
+   const double nearEdge=OB_NearEdge(r,obBar,dir);
+   for(int i=fromBar;i<=lastBar;i++)
+      if(ICT_L(r,i,dir)<=nearEdge)
+         return i;
+   return -1;
+  }
+
+// Displacement confirmation: some closed bar in (obBar, obBar+window] closes beyond the
+// OB candle's near side (bull: close > OB high). Returns that bar or -1.
+int OB_DisplacementBar(ICT_BARS(r),const int obBar,const int lastBar,const int window,const int dir)
+  {
+   const double nearEdge=OB_NearEdge(r,obBar,dir);
+   for(int i=obBar+1;i<=lastBar && i<=obBar+window;i++)
+      if(ICT_C(r,i,dir)>nearEdge)
+         return i;
+   return -1;
+  }
+
+#ifdef __MQL5__
 #include <ICT_MarketStructure.mqh>
 
 enum ENUM_OB_TYPE
@@ -120,36 +185,17 @@ private:
         }
      }
 
-   bool CreateOB(const int triggerBar,const bool bullish)
+   bool CreateOB(const int obShift,const int dispShift,const bool bullish)
      {
-      if(triggerBar<2) return false;
-      if(bullish && !IsBearishBar(triggerBar)) return false;
-      if(!bullish && !IsBullishBar(triggerBar)) return false;
-
-      const int bars=iBars(m_symbol,m_timeframe);
-      if(triggerBar+3>=bars) return false;
-
-      int impulseCount=0;
-      double impulseVolume=0.0;
-      for(int i=triggerBar-1;i>=1 && i>=triggerBar-3;i--)
-        {
-         if(bullish ? IsBullishBar(i) : IsBearishBar(i))
-           {
-            impulseCount++;
-            impulseVolume+=BarVolume(i);
-           }
-        }
-      if(impulseCount<2) return false;
-
       SOrderBlock ob;
-      ob.upper=iHigh(m_symbol,m_timeframe,triggerBar);
-      ob.lower=iLow(m_symbol,m_timeframe,triggerBar);
-      ob.triggerBar=triggerBar;
+      ob.upper=iHigh(m_symbol,m_timeframe,obShift);
+      ob.lower=iLow(m_symbol,m_timeframe,obShift);
+      ob.triggerBar=obShift;
       ob.type=bullish ? OB_BULL : OB_BEAR;
       ob.state=OB_PENDING;
-      ob.volume=(impulseCount>0 ? impulseVolume/impulseCount : 0.0);
-      ob.time=iTime(m_symbol,m_timeframe,triggerBar);
-      ob.efficiency=Efficiency(triggerBar);
+      ob.volume=BarVolume(dispShift);
+      ob.time=iTime(m_symbol,m_timeframe,obShift);
+      ob.efficiency=Efficiency(obShift);
       ob.mitigated=false;
       ob.mitigationTouches=0;
 
@@ -172,52 +218,30 @@ private:
       return true;
      }
 
+   // P2: states are recomputed from CLOSED bars with the pure rules above.
+   void UpdateZone(SOrderBlock &ob,const MqlRates &rates[],const int n,const int dir)
+     {
+      int obBar=-1;
+      for(int i=n-1;i>=0;i--) if(rates[i].time==ob.time) { obBar=i; break; }
+      if(obBar<0) { ob.state=OB_BROKEN; return; }               // scrolled out of the window
+      if(OB_IsInvalidated(rates,obBar,n-1,dir)) { ob.state=OB_BROKEN; return; }
+      const int disp=OB_DisplacementBar(rates,obBar,n-1,n,dir);
+      const int touch=(disp<0 ? -1 : OB_FirstTouch(rates,obBar,disp+1,n-1,dir));
+      int touches=0;
+      if(touch>=0)
+         for(int i=touch;i<n;i++) if(ICT_L(rates,i,dir)<=OB_NearEdge(rates,obBar,dir)) touches++;
+      ob.mitigationTouches=touches;
+      ob.mitigated=(touches>0);
+      ob.state=(touches>0 ? OB_ACTIVE : OB_PENDING);
+     }
+
    void UpdateStates()
      {
-      const double bid=SymbolInfoDouble(m_symbol,SYMBOL_BID);
-      const double ask=SymbolInfoDouble(m_symbol,SYMBOL_ASK);
-      const double price=(bid+ask)*0.5;
-
-      // P0: MQL5 forbids local reference variables; index the array directly (logic unchanged).
-      for(int i=0;i<ArraySize(m_obBulls);i++)
-        {
-         if(m_obBulls[i].state==OB_BROKEN) continue;
-         if(price>=m_obBulls[i].lower && price<=m_obBulls[i].upper)
-           {
-            m_obBulls[i].state=OB_ACTIVE;
-            m_obBulls[i].mitigationTouches++;
-            if(price<=m_obBulls[i].lower+(_Point*10.0)) m_obBulls[i].mitigated=true;
-           }
-         else if(price<m_obBulls[i].lower)
-           {
-            m_obBulls[i].state=OB_WEAKENING;
-            if(price<m_obBulls[i].lower-(_Point*20.0)) m_obBulls[i].state=OB_BROKEN;
-           }
-         else if(price>m_obBulls[i].upper)
-           {
-            m_obBulls[i].state=OB_BROKEN;
-           }
-        }
-
-      for(int i=0;i<ArraySize(m_obBears);i++)
-        {
-         if(m_obBears[i].state==OB_BROKEN) continue;
-         if(price>=m_obBears[i].lower && price<=m_obBears[i].upper)
-           {
-            m_obBears[i].state=OB_ACTIVE;
-            m_obBears[i].mitigationTouches++;
-            if(price>=m_obBears[i].upper-(_Point*10.0)) m_obBears[i].mitigated=true;
-           }
-         else if(price>m_obBears[i].upper)
-           {
-            m_obBears[i].state=OB_WEAKENING;
-            if(price>m_obBears[i].upper+(_Point*20.0)) m_obBears[i].state=OB_BROKEN;
-           }
-         else if(price<m_obBears[i].lower)
-           {
-            m_obBears[i].state=OB_BROKEN;
-           }
-        }
+      MqlRates rates[];
+      const int n=CopyRates(m_symbol,m_timeframe,1,m_lookback*4+10,rates);
+      if(n<5) return;
+      for(int i=0;i<ArraySize(m_obBulls);i++) if(m_obBulls[i].state!=OB_BROKEN) UpdateZone(m_obBulls[i],rates,n,+1);
+      for(int i=0;i<ArraySize(m_obBears);i++) if(m_obBears[i].state!=OB_BROKEN) UpdateZone(m_obBears[i],rates,n,-1);
      }
 
 public:
@@ -244,19 +268,23 @@ public:
      {
       m_lookback=MathMax(lookback,5);
       const datetime barTime=iTime(m_symbol,m_timeframe,0);
-      if(barTime==0)
-         return;
-      if(barTime!=m_lastBarTime)
+      if(barTime==0 || barTime==m_lastBarTime)
+         return;                                    // P2: closed-bar logic, once per new bar
+      m_lastBarTime=barTime;
+      MqlRates rates[];
+      const int n=CopyRates(m_symbol,m_timeframe,1,m_lookback+4,rates);   // closed bars only
+      if(n<5) return;
+      for(int dir=-1;dir<=1;dir+=2)
         {
-         m_lastBarTime=barTime;
-         const int bars=iBars(m_symbol,m_timeframe);
-         const int limit=MathMin(bars-4,m_lookback);
-         for(int i=2;i<=limit;i++)
+         // OB candidate = opposing candle that is followed (within 3 bars) by a displacement close.
+         for(int i=n-2;i>=MathMax(0,n-1-m_lookback);i--)
            {
-            const bool bullishBreak=(iClose(m_symbol,m_timeframe,i-1)>iHigh(m_symbol,m_timeframe,i)+_Point*2.0 || (m_struct!=NULL && (m_struct.GetLastEvent()==EVENT_BULLISH_BOS || m_struct.GetLastEvent()==EVENT_BULLISH_CHOCH)));
-            const bool bearishBreak=(iClose(m_symbol,m_timeframe,i-1)<iLow(m_symbol,m_timeframe,i)-_Point*2.0 || (m_struct!=NULL && (m_struct.GetLastEvent()==EVENT_BEARISH_BOS || m_struct.GetLastEvent()==EVENT_BEARISH_CHOCH)));
-            if(bullishBreak) CreateOB(i,true);
-            if(bearishBreak) CreateOB(i,false);
+            if(!(ICT_C(rates,i,dir)<ICT_O(rates,i,dir))) continue;
+            const int disp=OB_DisplacementBar(rates,i,n-1,3,dir);
+            if(disp<0) continue;
+            if(OB_FindLastOpposingCandle(rates,i,disp-1,dir)!=i) continue;   // last opposing candle only
+            if(OB_IsInvalidated(rates,i,n-1,dir)) continue;
+            CreateOB(n-1-i+1,n-1-disp+1,dir>0);
            }
         }
       UpdateStates();
@@ -348,5 +376,6 @@ public:
       return count;
      }
   };
+#endif // __MQL5__
 
 #endif
