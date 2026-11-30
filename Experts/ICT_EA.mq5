@@ -1,6 +1,6 @@
 #property copyright "Malibongwe Ndhlovu"
 #property link      "https://github.com/MB-Ndhlovu/ICT-MT5"
-#property version   "1.05"
+#property version   "1.06"
 // v1.03 (P0): compile fixes + demo-only safety layer (ICT_SafetyGuard). Strategy logic unchanged.
 // v1.04 (P1): spec-based position sizing incl. costs (ICT_PositionSizer), validated SL/TP,
 //             equity-based daily cap with pre-trade budget, duplicate-order prevention.
@@ -9,6 +9,8 @@
 //             (fixed invalidation), H1/M15 structure alignment, DST-aware kill zones, structural
 //             stop. Decision = SMC_Evaluate() (same code as tests/cpp unit tests + real-data
 //             backtest). All P0/P1 safety, sizing and execution controls unchanged.
+// v1.06 (P3): demo-validation tooling only — signal journal CSV, IC Markets server/account check,
+//             bar export script. Strategy logic and defaults identical to v1.05. Signal-only default.
 
 #include <Trade/Trade.mqh>
 #include <ICT_SafetyGuard.mqh>
@@ -61,6 +63,7 @@ input double         InpMaxStopATR          = 4.0;        // reject stop > x ATR
 input group "=== DIAGNOSTICS ==="
 // P1: ICT_FixedLot removed — every order is sized by ICT_PositionSizer; no bypass exists.
 input bool           ICT_DebugMode          = true;
+input bool           InpSignalJournal       = true;       // P3: write every setup / block / reject to MQL5/Files CSV
 
 CKillZones       g_kz;
 CRiskManager     g_rm;
@@ -74,6 +77,9 @@ datetime         g_lastTradeDay=0;
 datetime         g_lastEvalBar=0;           // P2: evaluate once per closed M5 bar
 long             g_lastSetupTraded=0;       // P2: one order per setup
 bool             g_clockOk=true;            // P2: server clock matches the time-zone model
+int              g_journal=INVALID_HANDLE;  // P3: signal journal
+SSignal          g_curSig;                  // P3: signal being processed (journal context)
+bool             g_haveCurSig=false;
 datetime         g_lastClockCheck=0;
 
 int CurrentDayKey()
@@ -134,6 +140,16 @@ int OnInit()
    g_lastTradeDay=CurrentDayKey();
 
    CheckClock(true);
+   // P3: IC Markets SC demo validation context (informational; the P0 demo-only gate still applies).
+   const string server=AccountInfoString(ACCOUNT_SERVER);
+   Print("[ICT_EA] account: server=",server," company=",AccountInfoString(ACCOUNT_COMPANY),
+         " login=",AccountInfoInteger(ACCOUNT_LOGIN)," currency=",AccountInfoString(ACCOUNT_CURRENCY),
+         " leverage=1:",AccountInfoInteger(ACCOUNT_LEVERAGE)," equity=",DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY),2));
+   if(MQLInfoInteger(MQL_TESTER)==0 && StringFind(server,"ICMarkets")<0)
+      Print("[ICT_EA] WARNING: server '",server,"' is not IC Markets. Time-zone model NY+7 and cost inputs were set for IC Markets.");
+   if(InpEnableDemoTrading)
+      Print("[ICT_EA] WARNING: InpEnableDemoTrading=true. P3 validation is SIGNAL-ONLY; set it to false.");
+   JournalOpen();
    Print("[ICT_EA] P2 model: sweep(k=",ICT_Lookback,",",InpPoolLookbackBars," bars) -> MSS(k=",InpMSSLookback,
          ",<=",InpMSSWindowBars," bars",(InpRequireFVG?",FVG":""),") -> OB retest(<=",InpEntryExpiryBars,
          " bars, discount) | align H1(k=",InpH1Lookback,")+M15(k=",InpM15Lookback,") | sessions mask=",mask,
@@ -144,18 +160,60 @@ int OnInit()
 void OnDeinit(const int reason)
   {
    g_rm.Deinit();
+   if(g_journal!=INVALID_HANDLE) { FileClose(g_journal); g_journal=INVALID_HANDLE; }
    Print("[ICT_EA] Deinit reason=",reason);
   }
 
 // =====================================================================
 // P1 helpers
 // =====================================================================
+// ---------------------------------------------------------------------
+// P3: signal journal (MQL5/Files/ICT_signals_<server>_<magic>.csv, or the tester agent's Files folder).
+// One row per completed setup (with the filter verdict) and per execution-stage block/reject.
+// Lets demo signals be compared one-to-one with tests/cpp/backtest_research.cpp on exported bars.
+// ---------------------------------------------------------------------
+void JournalOpen()
+  {
+   if(!InpSignalJournal) return;
+   string server=AccountInfoString(ACCOUNT_SERVER);
+   StringReplace(server," ","_");
+   const string name="ICT_signals_"+server+"_"+IntegerToString(InpMagic)+".csv";
+   g_journal=FileOpen(name,FILE_READ|FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_SHARE_READ,',');
+   if(g_journal==INVALID_HANDLE) { Print("[ICT_EA] journal: cannot open ",name," err=",GetLastError()); return; }
+   if(FileSize(g_journal)==0)
+      FileWrite(g_journal,"server_time","ny_time","stage","status","dir","reason","sweep_time","pool","ob_low","ob_high",
+                "equilibrium","stop","atr","bid","ask","spread_pts","lots","entry","sl","tp","risk_pct");
+   FileSeek(g_journal,0,SEEK_END);
+   Print("[ICT_EA] journal: ",name," (",(MQLInfoInteger(MQL_TESTER)!=0?"tester agent Files folder":"MQL5/Files"),")");
+  }
+
+void JournalRow(const string stage,const string status,const int dir,const string reason,const SSMCSetup &st,
+                const double lots,const double entry,const double sl,const double tp,const double riskPct)
+  {
+   if(g_journal==INVALID_HANDLE) return;
+   MqlTick tk; SymbolInfoTick(ICT_Symbol,tk);
+   const datetime now=TimeCurrent();
+   FileWrite(g_journal,TimeToString(now,TIME_DATE|TIME_SECONDS),
+             TimeToString((datetime)g_kz.ServerToNY(now),TIME_DATE|TIME_MINUTES),stage,status,
+             (dir>0?"BUY":(dir<0?"SELL":"-")),reason,
+             (st.setupId!=0?TimeToString((datetime)st.setupId,TIME_DATE|TIME_MINUTES):""),
+             DoubleToString(st.poolLevel,_Digits),DoubleToString(st.obLow,_Digits),DoubleToString(st.obHigh,_Digits),
+             DoubleToString(st.equilibrium,_Digits),DoubleToString(st.stopLoss,_Digits),DoubleToString(st.atr,_Digits),
+             DoubleToString(tk.bid,_Digits),DoubleToString(tk.ask,_Digits),
+             IntegerToString((long)SymbolInfoInteger(ICT_Symbol,SYMBOL_SPREAD)),
+             DoubleToString(lots,2),DoubleToString(entry,_Digits),DoubleToString(sl,_Digits),DoubleToString(tp,_Digits),
+             DoubleToString(riskPct,3));
+   FileFlush(g_journal);
+  }
+
 void LogRejectOncePerBar(const string why)
   {
    const datetime bar=iTime(ICT_Symbol,ICT_ExecTf,0);
    if(bar==g_lastRejectLogBar) return;
    g_lastRejectLogBar=bar;
    Print("[ICT_EA] TRADE REJECTED: ",why);
+   if(g_haveCurSig)
+      JournalRow("execution","REJECTED",(g_curSig.direction==SIGNAL_BUY?1:-1),why,g_sig.LastSetup(),0,0,0,0,0);
   }
 
 // Any open position on the symbol (EA or manual) or any EA pending order blocks a new entry.
@@ -325,6 +383,7 @@ bool PlaceTrade(const SSignal &sig)
       if(bar!=g_lastSignalOnlyLogBar)
         {
          g_lastSignalOnlyLogBar=bar;
+         JournalRow("execution","BLOCKED",(isBuy?1:-1),blockReason,g_sig.LastSetup(),volume,entry,sl,tp,r.worstCasePct);
          Print("[ICT_EA] ORDER BLOCKED (",blockReason,") | would ",EnumToString(sig.direction),
                " conf=",sig.confidence," vol=",DoubleToString(volume,2),
                " entry=",DoubleToString(entry,_Digits)," sl=",DoubleToString(sl,_Digits)," tp=",DoubleToString(tp,_Digits));
@@ -374,6 +433,7 @@ bool PlaceTrade(const SSignal &sig)
             " sl=",DoubleToString(sl,_Digits)," tp=",DoubleToString(tp,_Digits),
             " | risk at SL incl. costs=",DoubleToString(actualRisk,2),
             " (",DoubleToString(actualRisk/q.equity*100.0,3),"%)");
+      JournalRow("execution","SENT",(isBuy?1:-1),"retcode="+IntegerToString(result.retcode),g_sig.LastSetup(),fillVol,fill,sl,tp,actualRisk/q.equity*100.0);
       if(actualRisk>r.riskTarget)
          Print("[ICT_EA] WARNING: fill slippage exceeded estimate; risk ",DoubleToString(actualRisk,2),
                " > target ",DoubleToString(r.riskTarget,2),". Increase InpSlippagePoints.");
@@ -416,6 +476,11 @@ void OnTick()
    SSignal sig=g_sig.CheckSignals();
    if(ICT_DebugMode && (sig.direction!=SIGNAL_NONE || g_sig.LastSetup().rawDir!=0 || g_kz.IsAllowedSession()))
       PrintDebugStatus(sig);
+   const SSMCSetup st=g_sig.LastSetup();
+   if(st.rawDir!=0)
+      JournalRow("setup",(st.reason==SMC_OK?"SIGNAL":"FILTERED"),st.rawDir,SMC_ReasonText(st.reason),st,0,st.entryRef,st.stopLoss,st.takeProfit,0);
+   g_curSig=sig;
+   g_haveCurSig=(sig.direction!=SIGNAL_NONE);
    if(sig.direction==SIGNAL_NONE)
       return;
    if(!g_clockOk)

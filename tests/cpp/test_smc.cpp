@@ -277,8 +277,48 @@ static void TestEngine(){
   { Bars m(sc.m5.begin()+60,sc.m5.end()); CHECK(Eval(m,Htf(true),Htf(true),srv,o,p)==0 && o.reason==SMC_NO_DATA,"short history -> no data"); }
 }
 
+static void TestP3Modes(){
+  std::printf("[P3 modes: session pools, limit entry]\n");
+  // M5 bars stamped on the NY+7 server clock. Trading day D starts 17:00 NY (= 00:00 server).
+  long d0=ICT_DaysFromCivil(2025,7,14)*86400L;          // server midnight = 17:00 NY on Jul 13
+  Bars b; auto add=[&](long srv,double lo,double cl){ MqlRates r=B(cl,cl+0.1,lo,cl); r.time=srv; b.push_back(r); };
+  // previous trading day (server Jul 13 00:00..24:00): flat 100, one low at 99.0
+  for(long t=d0-86400; t<d0; t+=300) add(t,(t==d0-86400+12*3600)?99.0:99.9,100.0);
+  // current day: 17:00-19:00 NY (server 00:00-02:00) lows 99.8
+  for(long t=d0; t<d0+2*3600; t+=300) add(t,99.8,100.0);
+  // Asian range 19:00-24:00 NY (server 02:00-07:00): low 99.5
+  for(long t=d0+2*3600; t<d0+7*3600; t+=300) add(t,(t==d0+4*3600)?99.5:99.7,100.0);
+  // after 00:00 NY until 08:00 NY (server 07:00-15:00): lows 99.6
+  for(long t=d0+7*3600; t<d0+15*3600; t+=300) add(t,99.6,100.0);
+  int s0=(int)b.size(); double lvl=0;
+  auto bar=[&](double lo,double cl){ MqlRates r=B(cl,cl+0.1,lo,cl); r.time=d0+15*3600; return r; };
+  Bars x=b; x.push_back(bar(99.3,99.7));   // 08:00 NY: wick 99.3 < Asia 99.5, close back above; PDL 99.0 untouched
+  CHECK(LIQ_SessionSweepAt(x.data(),s0,0,+1,SERVER_TZ_NY_PLUS7,0,lvl) && lvl==99.5,"Asian low swept -> pool 99.5");
+  Bars y=b; y.push_back(bar(98.8,99.2));
+  CHECK(LIQ_SessionSweepAt(y.data(),s0,0,+1,SERVER_TZ_NY_PLUS7,0,lvl) && lvl==99.0,"close 99.2: Asia not reclaimed, PDL 99.0 swept");
+  Bars z=b; z[s0-3].low=99.45; { MqlRates r=B(99.7,99.8,99.3,99.7); r.time=d0+15*3600; z.push_back(r); }
+  CHECK(!LIQ_SessionSweepAt(z.data(),s0,0,+1,SERVER_TZ_NY_PLUS7,0,lvl),"Asia low already taken after midnight -> not intact");
+  // before 00:00 NY the Asian range is not complete -> not a pool
+  Bars w(b.begin(),b.begin()+(int)((2*3600+3*3600)/300)+288); { MqlRates r=B(99.7,99.8,99.4,99.7); r.time=d0+5*3600; w.push_back(r); }
+  CHECK(!LIQ_SessionSweepAt(w.data(),(int)w.size()-1,0,+1,SERVER_TZ_NY_PLUS7,0,lvl),"Asian range unusable before 00:00 NY");
+  // mirrored -> previous-day HIGH sweep for shorts
+  Bars m=Mirror(y);
+  CHECK(LIQ_SessionSweepAt(m.data(),s0,0,-1,SERVER_TZ_NY_PLUS7,0,lvl) && lvl==-99.0,"mirror: PDH sweep");
+
+  // Limit entry (H5): setup reported on the MSS bar close, entry = OB near edge
+  SSMCParams p=TestParams(); p.entryMode=1; SSMCSetup o;
+  Scenario sc=BuildLong(); Bars up(sc.m5.begin(),sc.m5.begin()+sc.mss+1);
+  long srv=UTC(2025,7,15,14,55);
+  int d=Eval(up,Htf(true),Htf(true),srv,o,p);
+  CHECK(d==1 && o.mssBar==sc.mss && o.entryBar==sc.mss,"limit mode: BUY reported at MSS bar");
+  CHECK(o.entryRef==sc.m5[sc.ob].high,"limit price = OB high");
+  CHECK(Eval(sc.m5,Htf(true),Htf(true),srv,o,p)==0,"limit mode: retest bar does not re-trigger");
+  // default modes unchanged
+  SSMCParams q=TestParams(); CHECK(q.poolMode==0 && q.entryMode==0,"defaults = P2 behaviour");
+}
+
 int main(){
-  TestCalendar(); TestDST(); TestServerModels(); TestSessions(); TestOrderBlocks(); TestLiquidity(); TestStructure(); TestEngine();
+  TestCalendar(); TestDST(); TestServerModels(); TestSessions(); TestOrderBlocks(); TestLiquidity(); TestStructure(); TestEngine(); TestP3Modes();
   std::printf("\nSMC RESULT: %d passed, %d failed\n",g_pass,g_fail);
   return g_fail==0?0:1;
 }

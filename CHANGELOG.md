@@ -1,5 +1,25 @@
 # Changelog — ICT-MT5
 
+## [v1.06] — 2026-11-30
+### P3 — Strategy research (pre-registered) + IC Markets SC signal-only validation tooling
+
+**Verdict: no strategy recommended; EA strategy logic and defaults unchanged from v1.05.**
+- Pre-registration `docs/P3_PREREGISTRATION.md` (committed before any variant ran): IS 2018–2021, OOS 2022–2025,
+  7 acceptance criteria.
+- Diagnosis: median M5 structural stop $2.13 vs ≈ $0.92/oz round-trip cost ⇒ 0.43 R cost per trade.
+- Hypotheses H1 cost cap, H2 M15 execution, H3 2R, H4 session pools, H5 limit entry, plus combinations C1/C2:
+  **none passed**. Positive rows have 2–7 trades in 8 years. Best in-sample candidate H5 fell to −0.35 R OOS.
+- Power diagnostic: unfiltered core pattern, no costs = 712 trades, −0.04 R, 95% CI [−0.17, +0.08]; at 1R the
+  win rate is 49.4%. No gross edge. Details: `docs/P3_RESULTS.md`, `docs/backtest_real/p3/`.
+- Engine (pure, unit-tested, default OFF): `poolMode`, `entryMode`, `requireH1`; `LIQ_SessionSweepAt`.
+  112 SMC checks.
+- Research harness `tests/cpp/backtest_research.cpp` (reproduces P2 exactly; MT5-export loader with real spreads,
+  parity-tested), configs `tests/research/p3_configs.txt`, runner `tests/run_research.sh`.
+- EA v1.06 (validation tooling only): signal journal CSV (`InpSignalJournal`), account/server log + non-IC-Markets
+  warning, warning if `InpEnableDemoTrading=true`. New `Scripts/ICT_ExportBars.mq5` (read-only) and
+  `presets/ICT_EA_ICMarketsSC_signal_only.set`. Procedure: `docs/DEMO_VALIDATION_P3.md`.
+- Unchanged: all safety, sizing and execution controls; signal-only default.
+
 ## [v1.05] — 2026-11-30
 ### P2 — SMC logic rebuilt; genuine historical-data backtest (safety, sizing, execution unchanged)
 

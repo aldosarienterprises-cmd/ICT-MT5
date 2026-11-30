@@ -25,6 +25,8 @@ Include/ICT_Compat.mqh              ← MQL5/C++ shared helpers (P2): bar access
 tests/run_tests.sh                  ← clang++ unit tests: sizer + SMC rules (same .mqh)
 tests/run_backtest.sh               ← real-data backtest of SMC_Evaluate + sizer (HistData XAUUSD M1)
 tests/data/fetch_histdata.sh        ← downloads data (not committed)
+tests/run_research.sh               ← P3 research runner (configs in tests/research/)
+Scripts/ICT_ExportBars.mq5          ← exports broker M1 bars + spread for the harness (read-only)
 ```
 
 ## Audit status (2026-11-30)
@@ -35,7 +37,11 @@ tests/data/fetch_histdata.sh        ← downloads data (not committed)
   DST-aware sessions, pure `SMC_Evaluate` engine, genuine-data backtest. Compiles 0/0; 1,426 + 103 checks pass.
 - P2 RESULT: XAUUSD 2018–2025 with EA defaults = 51 trades, PF 0.58, −16R. Gross PF 1.05. **No edge. Do not enable
   order execution.** Strategy redesign / MT5 real-tick validation needed (requires approval).
-- Not yet done: P1 demo validation on IC Markets (signal-only); IC Markets server-time model (NY+7) unverified live.
+- P3 done (`p3-strategy-research`, rollback tag `P2-complete`): pre-registered research, 5 hypotheses + 2 combos,
+  none passed; the core pattern has no gross edge (712 trades, −0.04 R no costs). See `docs/P3_RESULTS.md`.
+  EA v1.06 = v1.05 logic + signal journal / IC Markets checks / bar export. **No strategy recommended.**
+- Next: IC Markets SC signal-only validation (`docs/DEMO_VALIDATION_P3.md`); NY+7 clock model unverified live.
+  A new strategy idea needs its own pre-registration; the 2022–2025 holdout is now partially seen.
 - Old Python backtests moved to `docs/legacy_backtests/` (invalid).
 
 ## Current Status

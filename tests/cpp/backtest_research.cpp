@@ -11,6 +11,7 @@
 //   keys: tf=5|15  from=YYYY to=YYYY  cost=<mult>  rr=<x>  m15=0|1  london=0|1  nyopen=0|1  nyclose=0|1
 //         fvg=0|1  costcap=<max cost in R, 0=off>  trades=0|1 (write trades csv)  slbuf=<x ATR>
 //         maxstop=<x ATR> minstop=<x ATR>  kpool=<n>  expiry=<bars>  mss=<bars>
+//         pool=0|1 (fractal | session pools)  entry=0|1 (market after retest | limit at OB edge from MSS)
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -65,7 +66,7 @@ static std::string NYStr(long server){ long ny=server-7*3600; long d=ICT_FloorDi
 static const char* SessName(int s){ return s==SESSION_LONDON?"LONDON":s==SESSION_NY_OPEN?"NY_OPEN":s==SESSION_NY_CLOSE?"NY_CLOSE":"NONE"; }
 
 struct Cfg {
-  std::string name; int tf=5, from=0, to=9999, m15=1, london=0, nyopen=1, nyclose=1, fvg=1, trades=0, kpool=5, expiry=24, mss=12;
+  std::string name; int tf=5, from=0, to=9999, m15=1, london=0, nyopen=1, nyclose=1, fvg=1, trades=0, kpool=5, expiry=24, mss=12, pool=0, entry=0, h1=1, session=1;
   double cost=1.0, rr=3.0, costcap=0.0, slbuf=0.10, maxstop=4.0, minstop=0.5;
 };
 
@@ -81,7 +82,8 @@ static Result Run(const Cfg &c,const Bars &m1,const Bars &ex,const Bars &a1,cons
   SSMCParams p; SMC_DefaultParams(p);
   p.m5Seconds=exSec; p.m15Seconds=a1Sec; p.h1Seconds=a2Sec;
   p.requireM15=(c.m15!=0); p.requireFVG=(c.fvg!=0); p.rr=c.rr; p.slBufferATR=c.slbuf; p.maxStopATR=c.maxstop; p.minStopATR=c.minstop;
-  p.kPool=c.kpool; p.entryExpiry=c.expiry; p.mssWindow=c.mss;
+  p.kPool=c.kpool; p.entryExpiry=c.expiry; p.mssWindow=c.mss; p.poolMode=c.pool; p.entryMode=c.entry; p.requireH1=(c.h1!=0); p.requireSession=(c.session!=0);
+  if(c.pool==1) p.poolLookback=600;                                // covers previous trading day + today
   p.sessionMask=(c.london?KZ_MASK_LONDON:0)|(c.nyopen?KZ_MASK_NY_OPEN:0)|(c.nyclose?KZ_MASK_NY_CLOSE:0);
   const double baseSpread=0.25*c.cost, slip=0.30*c.cost, comm=3.50*c.cost;
   const double riskPct=1.0, dailyCapPct=2.0; const int maxTradesDay=3, maxConsecLoss=5;
@@ -111,7 +113,9 @@ static Result Run(const Cfg &c,const Bars &m1,const Bars &ex,const Bars &a1,cons
     const double spread=(nx.spread>=0 ? nx.spread*0.01*std::max(1.0,c.cost) : baseSpread);
     if(spread>0.50) continue;                                       // InpMaxSpreadPoints=50
     const bool isBuy=(dir>0);
-    const double bid=nx.open, entryQuote=isBuy? bid+spread : bid;
+    const bool limit=(c.entry==1);
+    // limit: entry quote = OB near edge (ask for buy limit / bid for sell limit), filled later or cancelled
+    const double bid=nx.open, entryQuote=limit? o.entryRef : (isBuy? bid+spread : bid);
     if(isBuy ? !(entryQuote<=o.equilibrium) : !(entryQuote>=o.equilibrium)) continue;
     const double slDist=isBuy? entryQuote-o.stopLoss : o.stopLoss-entryQuote;
     if(!(slDist>0) || (o.atr>0 && slDist>p.maxStopATR*o.atr)) continue;
@@ -123,12 +127,31 @@ static Result Run(const Cfg &c,const Bars &m1,const Bars &ex,const Bars &a1,cons
     q.slippagePrice=slip; q.spreadPrice=spread;
     q.dailyBudget=std::max(0.0,dayStartEq*dailyCapPct/100.0-std::max(0.0,-dayRealized)); q.existingVolume=0;
     SSizerResult rs; if(!SizerCalculate(spec,q,rs)) continue;
-    lastSetup=o.setupId; dayTrades++;
-    Trade t; t.dir=dir; t.session=o.session; t.entryTime=nx.time; t.sl=rs.slPrice; t.tp=rs.tpPrice; t.lots=rs.lots;
-    t.entry=isBuy? entryQuote+slip : entryQuote-slip; t.stopUsd=slDist; t.costR=rtCost/slDist;
+    lastSetup=o.setupId;
+    long fillTime=nx.time;
+    if(limit){
+      // wait for the fill on M1 bars; cancel on an exec-bar close beyond the OB far edge or on expiry
+      const double far=isBuy? o.obLow : o.obHigh;
+      const long expiryT=nx.time+(long)c.expiry*exSec;
+      while(m1i<m1.size() && m1[m1i].time<nx.time) m1i++;
+      bool filled=false, cancelled=false; size_t k=m1i; int jj=j+1;
+      for(; k<m1.size(); k++){
+        const MqlRates &b=m1[k];
+        if(b.time>=expiryT){ cancelled=true; break; }
+        while(jj<(int)ex.size() && ex[jj].time+exSec<=b.time){ if(isBuy? ex[jj].close<far : ex[jj].close>far){ cancelled=true; } jj++; }
+        if(cancelled) break;
+        const double sp=(b.spread>=0? b.spread*0.01*std::max(1.0,c.cost) : spread);
+        if(isBuy ? (b.low+sp<=entryQuote) : (b.high>=entryQuote)){ filled=true; fillTime=b.time; break; }
+      }
+      if(!filled){ (void)cancelled; while(j+1<(int)ex.size() && ex[j+1].time+exSec<=(k<m1.size()?m1[k].time:ex.back().time)) j++; continue; }
+    }
+    dayTrades++;
+    Trade t; t.dir=dir; t.session=o.session; t.entryTime=fillTime; t.sl=rs.slPrice; t.tp=rs.tpPrice; t.lots=rs.lots;
+    t.entry=limit? entryQuote : (isBuy? entryQuote+slip : entryQuote-slip);   // limit fills have no slippage
+    t.stopUsd=slDist; t.costR=rtCost/slDist;
     const double obEdge=isBuy? o.obHigh : o.obLow;
     t.obSlipR=(isBuy? entryQuote-obEdge : obEdge-entryQuote)/slDist;
-    while(m1i<m1.size() && m1[m1i].time<nx.time) m1i++;
+    while(m1i<m1.size() && m1[m1i].time<fillTime) m1i++;
     bool done=false; double exitPx=0; long exitT=0; std::string why; double mfe=0, mae=0;
     const double capMoney=dayStartEq*dailyCapPct/100.0;
     const double refPx=entryQuote;                                  // gross reference (quote, no slippage)
@@ -201,7 +224,7 @@ int main(int argc,char **argv){
       if(k=="tf")c.tf=(int)v; else if(k=="from")c.from=(int)v; else if(k=="to")c.to=(int)v; else if(k=="cost")c.cost=v; else if(k=="rr")c.rr=v;
       else if(k=="m15")c.m15=(int)v; else if(k=="london")c.london=(int)v; else if(k=="nyopen")c.nyopen=(int)v; else if(k=="nyclose")c.nyclose=(int)v;
       else if(k=="fvg")c.fvg=(int)v; else if(k=="costcap")c.costcap=v; else if(k=="trades")c.trades=(int)v; else if(k=="slbuf")c.slbuf=v;
-      else if(k=="maxstop")c.maxstop=v; else if(k=="minstop")c.minstop=v; else if(k=="kpool")c.kpool=(int)v; else if(k=="expiry")c.expiry=(int)v; else if(k=="mss")c.mss=(int)v;
+      else if(k=="maxstop")c.maxstop=v; else if(k=="minstop")c.minstop=v; else if(k=="kpool")c.kpool=(int)v; else if(k=="expiry")c.expiry=(int)v; else if(k=="mss")c.mss=(int)v; else if(k=="pool")c.pool=(int)v; else if(k=="entry")c.entry=(int)v; else if(k=="h1")c.h1=(int)v; else if(k=="session")c.session=(int)v;
       else { std::fprintf(stderr,"unknown key %s\n",k.c_str()); return 2; } }
     cfgs.push_back(c);
   }
@@ -213,6 +236,10 @@ int main(int argc,char **argv){
     char per[32]; std::snprintf(per,sizeof per,"%d-%d",std::max(c.from,2018),std::min(c.to,2025));
     std::printf("| %s | %s | %d | %.1f | %.1f | %+.3f | [%+.3f, %+.3f] | %.2f | %+.1f | %.1f | %.1f | %d/%d | %.2f | %.2f | %+.3f |\n",
       c.name.c_str(),per,s.n,s.perYear,s.win,s.avgR,s.lo,s.hi,s.pf,s.sumR,s.ddR,R.maxDD*100,s.posYears,s.years,s.avgStop,s.avgCostR,s.grossAvgR);
+    std::fprintf(stderr,"FUNNEL %s: raw=%ld notAligned=%ld session=%ld premium=%ld stopRange=%ld passed=%ld trades=%d\n",c.name.c_str(),R.raw,
+      R.reasons.count(SMC_NOT_ALIGNED)?R.reasons.at(SMC_NOT_ALIGNED):0,R.reasons.count(SMC_OUTSIDE_SESSION)?R.reasons.at(SMC_OUTSIDE_SESSION):0,
+      R.reasons.count(SMC_PREMIUM)?R.reasons.at(SMC_PREMIUM):0,R.reasons.count(SMC_STOP_RANGE)?R.reasons.at(SMC_STOP_RANGE):0,
+      R.reasons.count(SMC_OK)?R.reasons.at(SMC_OK):0,(int)R.t.size());
     std::fflush(stdout);
     if(c.trades){
       FILE *f=std::fopen((outDir+"/"+c.name+"_trades.csv").c_str(),"w");

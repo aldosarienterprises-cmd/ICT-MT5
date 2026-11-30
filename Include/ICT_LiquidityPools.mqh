@@ -78,6 +78,55 @@ bool LIQ_PoolTakenAt(ICT_BARS(r),const int s,const int k,const int poolLookback,
    return false;
   }
 
+// ---------------------------------------------------------------------
+// P3 (H4): SESSION liquidity pools. Trading day = 17:00 NY -> 17:00 NY.
+//   PDL/PDH : extreme of the previous trading day
+//   Asia    : extreme of 19:00-24:00 NY of the current trading day (usable from 00:00 NY)
+// A pool is intact if no bar after its completion (and before s) traded beyond it.
+// SWEEP at s = wick beyond an intact session pool + close back inside. Deepest pool returned.
+// ---------------------------------------------------------------------
+long LIQ_TradingDay(const long serverTime,const int tzMode,const int fixedOffsetHours)
+  {
+   return ICT_FloorDiv(ICT_ServerToNY(serverTime,tzMode,fixedOffsetHours)+7*3600,86400);
+  }
+
+bool LIQ_SessionSweepAt(ICT_BARS(r),const int s,const int firstBar,const int dir,const int tzMode,const int fixedOffsetHours,double &poolLevel)
+  {
+   const long tdS=LIQ_TradingDay((long)r[s].time,tzMode,fixedOffsetHours);
+   const int  nyMinS=ICT_MinuteOfDay(ICT_ServerToNY((long)r[s].time,tzMode,fixedOffsetHours));
+   long prevTD=-1;
+   double prevLow=0.0, asiaLow=0.0, curLowBefore=0.0, postAsiaLowBefore=0.0;
+   bool havePrev=false, haveAsia=false, haveCur=false, havePostAsia=false;
+   for(int i=s-1;i>=firstBar && i>=0;i--)
+     {
+      const long td=LIQ_TradingDay((long)r[i].time,tzMode,fixedOffsetHours);
+      const double lo=ICT_L(r,i,dir);
+      if(td==tdS)
+        {
+         const int m=ICT_MinuteOfDay(ICT_ServerToNY((long)r[i].time,tzMode,fixedOffsetHours));
+         if(!haveCur || lo<curLowBefore) { curLowBefore=lo; haveCur=true; }
+         if(m>=19*60) { if(!haveAsia || lo<asiaLow) { asiaLow=lo; haveAsia=true; } }
+         else if(m<17*60) { if(!havePostAsia || lo<postAsiaLowBefore) { postAsiaLowBefore=lo; havePostAsia=true; } }
+        }
+      else
+        {
+         if(prevTD<0) prevTD=td;
+         if(td!=prevTD) break;                                  // only the most recent earlier trading day
+         if(!havePrev || lo<prevLow) { prevLow=lo; havePrev=true; }
+        }
+     }
+   const double low=ICT_L(r,s,dir), close=ICT_C(r,s,dir);
+   bool found=false; double deepest=0.0;
+   // previous-day pool: intact if nothing in the current day (before s) traded below it
+   if(havePrev && (!haveCur || curLowBefore>=prevLow) && low<prevLow && close>prevLow) { deepest=prevLow; found=true; }
+   // Asian pool: only after 00:00 NY; intact if nothing after 00:00 (before s) traded below it
+   const bool afterAsia=(nyMinS<17*60);
+   if(haveAsia && afterAsia && (!havePostAsia || postAsiaLowBefore>=asiaLow) && low<asiaLow && close>asiaLow)
+     { if(!found || asiaLow<deepest) deepest=asiaLow; found=true; }
+   if(found) poolLevel=(dir>0 ? deepest : -deepest);
+   return found;
+  }
+
 #ifdef __MQL5__
 
 enum ENUM_LIQ_TYPE

@@ -135,8 +135,12 @@ Result with EA defaults, XAUUSD 2018–2025: **51 trades, 21.6% win rate, PF 0.5
 Gross of costs, PF is 1.05. The strategy has **no demonstrated edge**. Earlier figures (+137%, R500 → R1,186)
 came from invalid scripts, now in `docs/legacy_backtests/`.
 
-MT5 Strategy Tester ("every tick based on real ticks" on the IC Markets demo feed) is still required as the
-broker-specific check. See `docs/BACKTEST_GUIDE.md`.
+**P3 research (pre-registered, `docs/P3_RESULTS.md`):** five structural changes and two combinations were tested
+in-sample (2018–2021) and on a holdout (2022–2025). None passed. With no costs the unfiltered core pattern
+has no edge: 712 trades, −0.04 R, 95% CI [−0.17, +0.08]. **No strategy is recommended.**
+
+Demo validation (signal-only, IC Markets SC) is described in `docs/DEMO_VALIDATION_P3.md`. MT5 Strategy Tester
+("every tick based on real ticks" on the IC Markets feed) remains the broker-specific check.
 
 ## Roadmap
 

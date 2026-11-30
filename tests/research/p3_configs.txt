@@ -1,0 +1,40 @@
+# P3 configurations (see docs/P3_PREREGISTRATION.md). IS = 2018-2021, OOS = 2022-2025.
+# 1) in-sample: single hypotheses + combined candidates (selection made on these rows only)
+P2_BASE__IS to=2021
+H1_costcap__IS to=2021 costcap=0.20
+H2_M15__IS to=2021 tf=15
+H3_rr2__IS to=2021 rr=2
+H4_session__IS to=2021 pool=1
+H5_limit__IS to=2021 entry=1
+C1_limit_rr2__IS to=2021 entry=1 rr=2
+C2_limit_rr2_costcap__IS to=2021 entry=1 rr=2 costcap=0.20
+# 2) holdout, full period, 1.5x cost stress (run after candidate selection was frozen)
+P2_BASE__OOS from=2022
+P2_BASE__FULL trades=1
+P2_BASE__FULLx1.5 cost=1.5
+H1_costcap__OOS from=2022 costcap=0.20
+H1_costcap__FULL trades=1 costcap=0.20
+H1_costcap__FULLx1.5 cost=1.5 costcap=0.20
+H2_M15__OOS from=2022 tf=15
+H2_M15__FULL trades=1 tf=15
+H2_M15__FULLx1.5 cost=1.5 tf=15
+H3_rr2__OOS from=2022 rr=2
+H3_rr2__FULL trades=1 rr=2
+H3_rr2__FULLx1.5 cost=1.5 rr=2
+H4_session__OOS from=2022 pool=1
+H4_session__FULL trades=1 pool=1
+H4_session__FULLx1.5 cost=1.5 pool=1
+H5_limit__OOS from=2022 entry=1
+H5_limit__FULL trades=1 entry=1
+H5_limit__FULLx1.5 cost=1.5 entry=1
+C1_limit_rr2__OOS from=2022 entry=1 rr=2
+C1_limit_rr2__FULL trades=1 entry=1 rr=2
+C1_limit_rr2__FULLx1.5 cost=1.5 entry=1 rr=2
+C2_limit_rr2_costcap__OOS from=2022 entry=1 rr=2 costcap=0.20
+C2_limit_rr2_costcap__FULL trades=1 entry=1 rr=2 costcap=0.20
+C2_limit_rr2_costcap__FULLx1.5 cost=1.5 entry=1 rr=2 costcap=0.20
+# 3) power diagnostic: unfiltered core pattern (NOT a strategy candidate)
+RAW_nofilter_nocost h1=0 m15=0 session=0 cost=0
+RAW_nofilter_rr1_nocost h1=0 m15=0 session=0 cost=0 rr=1
+RAW_H1only_nocost m15=0 session=0 cost=0
+RAW_nofilter_cost h1=0 m15=0 session=0

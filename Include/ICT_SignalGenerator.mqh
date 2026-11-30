@@ -66,6 +66,9 @@ struct SSMCParams
    bool   requireFVG;     // displacement must leave an FVG
    bool   requireSession; // false = ignore kill zones (ICT_UseKillZoneOnly=false)
    bool   requireM15;     // true = M15 structure must also match (H1 is always required)
+   bool   requireH1;      // P3 research: false = no HTF alignment at all (diagnostics only; EA always true)
+   int    poolMode;       // P3: 0 = M5 fractal pools (P2), 1 = session pools (prev-day + Asian range)
+   int    entryMode;      // P3: 0 = market after the first retest close (P2), 1 = limit at OB near edge placed at MSS
    double slBufferATR;    // SL beyond the sweep extreme, x ATR14(M5)
    double minStopATR;     // reject stops tighter than this x ATR
    double maxStopATR;     // reject stops wider than this x ATR
@@ -105,7 +108,7 @@ void SMC_DefaultParams(SSMCParams &p)
   {
    p.kPool=5; p.kMSS=2; p.kM15=3; p.kH1=3;
    p.poolLookback=288; p.mssWindow=12; p.entryExpiry=24;
-   p.requireFVG=true; p.requireSession=true; p.requireM15=true;
+   p.requireFVG=true; p.requireSession=true; p.requireM15=true; p.poolMode=0; p.entryMode=0; p.requireH1=true;
    p.slBufferATR=0.10; p.minStopATR=0.5; p.maxStopATR=4.0; p.rr=3.0;
    p.sessionMask=KZ_MASK_NY_OPEN|KZ_MASK_NY_CLOSE;
    p.tzMode=SERVER_TZ_NY_PLUS7; p.fixedOffsetHours=0;
@@ -188,6 +191,23 @@ bool SMC_FindPattern(ICT_BARS(r),const int n,const SSMCParams &p,const int dir,S
                state=2; m=i; ob=obBar;
                legHigh=sweepLow;
                for(int j=s;j<=i;j++) legHigh=MathMax(legHigh,ICT_H(r,j,dir));
+               if(p.entryMode==1 && i==e)
+                 {
+                  // P3 H5: pending limit at the OB near edge, decided on the MSS close
+                  out.rawDir=dir;
+                  out.sweepBar=s; out.mssBar=m; out.obBar=ob; out.entryBar=e;
+                  out.setupId=(long)r[s].time;
+                  out.poolLevel=(dir>0 ? pool : -pool);
+                  out.sweepExtreme=(dir>0 ? sweepLow : -sweepLow);
+                  out.obHigh=r[ob].high; out.obLow=r[ob].low;
+                  out.legExtreme=(dir>0 ? legHigh : -legHigh);
+                  const double eq=(sweepLow+legHigh)*0.5;
+                  out.equilibrium=(dir>0 ? eq : -eq);
+                  const double nearEdge=ICT_H(r,ob,dir);
+                  out.entryRef=(dir>0 ? nearEdge : -nearEdge);
+                  return true;
+                 }
+               if(p.entryMode==1) { state=0; continue; }   // limit mode: setups only reported at MSS
                continue;
               }
             state=0;
@@ -197,7 +217,11 @@ bool SMC_FindPattern(ICT_BARS(r),const int n,const SSMCParams &p,const int dir,S
 
       // new (or deeper) sweep starts / restarts a setup
       double lvl=0.0;
-      if(state!=2 && LIQ_SweepAt(r,i,p.kPool,p.poolLookback,dir,lvl))
+      bool swept=false;
+      if(state!=2)
+         swept=(p.poolMode==1 ? LIQ_SessionSweepAt(r,i,MathMax(0,i-p.poolLookback),dir,p.tzMode,p.fixedOffsetHours,lvl)
+                              : LIQ_SweepAt(r,i,p.kPool,p.poolLookback,dir,lvl));
+      if(swept)
         {
          const double close=ICT_C(r,i,dir);
          double refLevel=0.0;
@@ -247,8 +271,9 @@ int SMC_Evaluate(ICT_BARS(m5),const int n5,ICT_BARS(m15),const int n15,ICT_BARS(
    const double tpD=entryD+p.rr*stop;
    out.takeProfit=(dir>0 ? tpD : -tpD);
 
-   const bool aligned=(p.requireM15 ? MS_Aligned(h1,cH1,p.kH1,m15,c15,p.kM15,dir)
-                                    : (cH1>=2*p.kH1+2 && MS_Trend(h1,cH1-1,p.kH1)==dir));
+   const bool aligned=(!p.requireH1 ? true :
+                       (p.requireM15 ? MS_Aligned(h1,cH1,p.kH1,m15,c15,p.kM15,dir)
+                                     : (cH1>=2*p.kH1+2 && MS_Trend(h1,cH1-1,p.kH1)==dir)));
    if(!aligned)                                                   { out.reason=SMC_NOT_ALIGNED; return 0; }
    if(p.requireSession && !KZ_SessionAllowed(out.session,p.sessionMask)) { out.reason=SMC_OUTSIDE_SESSION; return 0; }
    if(entryD>eqD)                                                 { out.reason=SMC_PREMIUM; return 0; }
