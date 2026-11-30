@@ -1,5 +1,7 @@
 # ICT Automation Project — Plan
 
+> **Superseded. Original planning notes. Current status and routing: `AGENTS.md`, `CHANGELOG.md`, `docs/P3_RESULTS.md`.**
+
 ## Context
 User wants to learn ICT methodology and automate it. Deep research done. Architecture planned.
 

@@ -80,7 +80,7 @@ for tests and backtests. Closed bars only.
    - `ICT_EA.mq5` into `MQL5/Experts/`
 3. Restart MetaTrader 5.
 4. Attach `ICT_EA` to an **XAUUSD M5** chart on a **demo** account (the EA refuses live accounts).
-5. Default is **signal-only** (`InpEnableDemoTrading=false`). Follow `docs/DEMO_VALIDATION_P1.md`.
+5. Default is **signal-only** (`InpEnableDemoTrading=false`). Follow `docs/DEMO_VALIDATION_P3.md`.
    Do not enable order sending: the P2 real-data backtest shows no edge (see below).
 
 ## Recommended Usage

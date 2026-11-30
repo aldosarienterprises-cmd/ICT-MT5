@@ -20,8 +20,9 @@ Results are in `docs/backtest_real/SUMMARY.md`. Parameters are the EA defaults, 
 ---
 
 The rest of this guide explains how to validate `ICT_EA.mq5` in the MetaTrader 5 Strategy Tester.
-Note: in the tester, orders require `InpEnableDemoTrading=true` (the tester is simulated; the demo-only gate
-still applies to real terminals).
+Note: with `InpEnableDemoTrading=false` (the project setting, "Option A") the tester sends no simulated orders,
+so the report shows 0 trades. Use the Journal log and signal journal CSV (see `docs/DEMO_VALIDATION_P3.md` §4b).
+Performance testing of the engine is done by `tests/run_backtest.sh` / `tests/run_research.sh`, not by the tester.
 
 ## 1) How to run the Strategy Tester
 

@@ -1,5 +1,7 @@
 # ICT-MT5 Test Report
 
+> **Superseded. Pre-P0 review. Current evidence: `docs/compile/P2_compile_ea.log` (0/0), `docs/tests/P2_smc_tests.log`, `tests/run_tests.sh`, `docs/P3_RESULTS.md`.**
+
 ## Compilation Status
 
 - **Status:** Review passed for major structural readiness, but compile verification was not run in this environment because no MT5/MQL5 compiler binary is available here.
